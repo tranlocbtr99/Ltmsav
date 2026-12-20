@@ -134,4 +134,63 @@ export const cloudClient = {
   deleteBackup(baseUrl: string, token: string) {
     return apiJson<{ ok: boolean }>(baseUrl, '/api/backup', { method: 'DELETE', token });
   },
+
+  listShares(baseUrl: string, token: string) {
+    return apiJson<{
+      mine: SharedBalanceItem[];
+      sharedWithMe: SharedBalanceItem[];
+    }>(baseUrl, '/api/shares', { token });
+  },
+
+  createShare(
+    baseUrl: string,
+    token: string,
+    input: {
+      label: string;
+      targetUsername?: string;
+      snapshot: SharedBalanceSnapshot;
+      expiresInDays?: number | null;
+    }
+  ) {
+    return apiJson<SharedBalanceItem>(baseUrl, '/api/shares', {
+      method: 'POST',
+      token,
+      body: JSON.stringify(input),
+    });
+  },
+
+  updateShare(baseUrl: string, token: string, shareToken: string, snapshot: SharedBalanceSnapshot, label?: string) {
+    return apiJson<{ ok: boolean; updatedAt: string }>(baseUrl, `/api/shares/${shareToken}`, {
+      method: 'PUT',
+      token,
+      body: JSON.stringify({ snapshot, label }),
+    });
+  },
+
+  deleteShare(baseUrl: string, token: string, shareToken: string) {
+    return apiJson<{ ok: boolean }>(baseUrl, `/api/shares/${shareToken}`, {
+      method: 'DELETE',
+      token,
+    });
+  },
 };
+
+export interface SharedBalanceSnapshot {
+  showTotal: boolean;
+  totalBalance: number;
+  showCashflow?: boolean;
+  thisMonthIncome?: number;
+  thisMonthExpense?: number;
+  accounts: { id: string; name: string; type: string; balance: number }[];
+}
+
+export interface SharedBalanceItem {
+  token: string;
+  label: string;
+  ownerName?: string;
+  targetUsername?: string;
+  snapshot: SharedBalanceSnapshot;
+  expiresAt?: number | null;
+  updatedAt: string;
+  shareUrl: string;
+}

@@ -76,3 +76,20 @@ INSERT OR IGNORE INTO app_config (key, value) VALUES
   ('maintenance_mode', 'false'),
   ('notice', ''),
   ('gold_api_url', 'https://www.vang.today/api/prices');
+
+CREATE TABLE IF NOT EXISTS balance_shares (
+  token TEXT PRIMARY KEY,
+  owner_user_id INTEGER NOT NULL,
+  owner_name TEXT NOT NULL,
+  label TEXT NOT NULL,
+  target_username TEXT,
+  snapshot_json TEXT NOT NULL,
+  expires_at INTEGER,
+  revoked INTEGER NOT NULL DEFAULT 0,
+  updated_at TEXT NOT NULL DEFAULT (datetime('now')),
+  created_at TEXT NOT NULL DEFAULT (datetime('now')),
+  FOREIGN KEY (owner_user_id) REFERENCES users(id) ON DELETE CASCADE
+);
+
+CREATE INDEX IF NOT EXISTS idx_shares_owner ON balance_shares(owner_user_id);
+CREATE INDEX IF NOT EXISTS idx_shares_target ON balance_shares(target_username);

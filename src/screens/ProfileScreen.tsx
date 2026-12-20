@@ -18,8 +18,9 @@ import {
   Check,
   Mail,
 } from 'lucide-react';
-import { AppSettings, Category, CategoryActions } from '../types';
+import { Account, AppSettings, Category, CategoryActions, Transaction } from '../types';
 import { CloudProfileSection } from '../components/CloudProfileSection';
+import { ShareBalanceSection } from '../components/ShareBalanceSection';
 import { CategoryManager } from '../components/CategoryManager';
 import { checkAppUpdate, AppUpdateInfo } from '../services/updateManager';
 import { GlassButton, GlassPanel, Row, SectionLabel, Sheet } from '../ui/glass';
@@ -28,6 +29,8 @@ import release from '../../release.json';
 interface ProfileScreenProps extends CategoryActions {
   settings: AppSettings;
   categories: Category[];
+  accounts: Account[];
+  transactions: Transaction[];
   isDark: boolean;
   onUpdateSettings: (s: AppSettings) => void;
   onToggleTheme: () => void;
@@ -42,6 +45,8 @@ interface ProfileScreenProps extends CategoryActions {
 export const ProfileScreen: React.FC<ProfileScreenProps> = ({
   settings,
   categories,
+  accounts,
+  transactions,
   isDark,
   onUpdateSettings,
   onToggleTheme,
@@ -145,6 +150,14 @@ export const ProfileScreen: React.FC<ProfileScreenProps> = ({
         onUpdateSettings={onUpdateSettings}
         onGetBackupJson={onGetBackupJson}
         onRestoreBackupJson={onImportBackup}
+        onToast={onToast}
+      />
+
+      {/* Balance Sharing (Read-only link + @username) */}
+      <ShareBalanceSection
+        settings={settings}
+        accounts={accounts}
+        transactions={transactions}
         onToast={onToast}
       />
 

@@ -35,6 +35,7 @@ import { SplashScreen } from './components/SplashScreen';
 import { ConfirmationHost } from './components/Confirmation';
 import { AppUpdateBanner } from './components/AppUpdateBanner';
 import { checkAppUpdate, AppUpdateInfo } from './services/updateManager';
+import { runAutoSyncCycle } from './services/autoSync';
 import release from '../release.json';
 
 export const App: React.FC = () => {
@@ -141,6 +142,48 @@ export const App: React.FC = () => {
       document.removeEventListener('visibilitychange', handleVisibilityChange);
     };
   }, [settings.bankCaptureEnabled]);
+
+  // Automatic non-destructive 2-way cloud sync across multiple devices (debounced 2.5s + on foreground).
+  useEffect(() => {
+    const cloudToken = settings.cloudToken || '';
+    if (!cloudToken || !isOnline || settings.cloudBackupE2eEnabled) return;
+
+    let cancelled = false;
+    const syncOnce = async () => {
+      const res = await runAutoSyncCycle({
+        baseUrl: settings.cloudApiBaseUrl,
+        token: cloudToken,
+        schemaVersion: 8,
+        appVersion: release.versionName,
+        e2eEnabled: settings.cloudBackupE2eEnabled,
+        exportLocalJson: () => storage.exportBackup(),
+        applyMergedJson: (json) => storage.importBackup(json),
+      });
+      if (!cancelled && res.pulled) {
+        reload();
+        if (res.addedTxCount > 0) {
+          showToast(`Đã tự động đồng bộ +${res.addedTxCount} giao dịch từ thiết bị khác`);
+        }
+      }
+    };
+
+    const timer = setTimeout(() => {
+      void syncOnce();
+    }, 2500);
+
+    const onVisible = () => {
+      if (document.visibilityState === 'visible') {
+        void syncOnce();
+      }
+    };
+    document.addEventListener('visibilitychange', onVisible);
+
+    return () => {
+      cancelled = true;
+      clearTimeout(timer);
+      document.removeEventListener('visibilitychange', onVisible);
+    };
+  }, [settings.cloudToken, settings.cloudApiBaseUrl, settings.cloudBackupE2eEnabled, isOnline, transactions, accounts]);
 
   const toggleHidden = () => {
     const next = !assetsHidden;
@@ -362,6 +405,8 @@ export const App: React.FC = () => {
           <ProfileScreen
             settings={settings}
             categories={categories}
+            accounts={accounts}
+            transactions={transactions}
             isDark={isDark}
             onUpdateSettings={(s) => { storage.saveSettings(s); setSettings(s); }}
             onToggleTheme={toggleTheme}

@@ -332,8 +332,48 @@ export default {
         );
       }
 
+      // --- Public Balance Share Read-Only Viewer ---
+      const sharePageMatch = /^\/s\/([a-f0-9]{16,64})$/.exec(path);
+      if (req.method === 'GET' && sharePageMatch) {
+        const token = sharePageMatch[1];
+        const row = await env.DB.prepare(
+          'SELECT owner_name, label, snapshot_json, expires_at, revoked, updated_at FROM balance_shares WHERE token = ?'
+        ).bind(token).first<{ owner_name: string; label: string; snapshot_json: string; expires_at: number | null; revoked: number; updated_at: string }>();
+
+        if (!row || row.revoked || (row.expires_at && row.expires_at < Date.now())) {
+          return new Response(
+            `<!doctype html><html lang="vi"><head><meta charset="utf-8"/><meta name="viewport" content="width=device-width,initial-scale=1"/><title>LTMsav — Liên kết chia sẻ</title><style>body{margin:0;font-family:-apple-system,BlinkMacSystemFont,sans-serif;background:#F2F2F7;color:#111;display:flex;align-items:center;justify-content:center;min-height:100vh;padding:24px}.card{background:#fff;border-radius:20px;padding:28px;max-width:420px;width:100%;text-align:center;box-shadow:0 8px 30px rgba(0,0,0,.06)}h2{margin:0 0 8px;font-size:20px}p{color:#666;font-size:14px;margin:0}</style></head><body><div class="card"><h2>Liên kết không khả dụng</h2><p>Liên kết chia sẻ số dư này đã hết hạn hoặc bị chủ sở hữu thu hồi.</p></div></body></html>`,
+            { status: 404, headers: { 'Content-Type': 'text/html; charset=utf-8' } }
+          );
+        }
+
+        const safeEsc = (s: unknown) =>
+          String(s ?? '').replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;');
+        const fmtVnd = (n: number) => `${Math.round(Number(n) || 0).toLocaleString('vi-VN')} ₫`;
+        let snap: {
+          showTotal?: boolean;
+          totalBalance?: number;
+          showCashflow?: boolean;
+          thisMonthIncome?: number;
+          thisMonthExpense?: number;
+          accounts?: { name: string; type: string; balance: number }[];
+        } = {};
+        try { snap = JSON.parse(row.snapshot_json); } catch {}
+
+        const accRows = (snap.accounts || [])
+          .map(
+            a => `<div class="row"><div><div class="acc-name">${safeEsc(a.name)}</div><div class="acc-type">${safeEsc(a.type)}</div></div><div class="acc-bal">${fmtVnd(a.balance)}</div></div>`
+          )
+          .join('');
+
+        return new Response(
+          `<!doctype html><html lang="vi"><head><meta charset="utf-8"/><meta name="viewport" content="width=device-width,initial-scale=1"/><title>${safeEsc(row.label)} — LTMsav</title><style>body{margin:0;font-family:-apple-system,BlinkMacSystemFont,'Segoe UI',sans-serif;background:#F2F2F7;color:#0F172A;padding:20px}.wrap{max-width:460px;margin:0 auto}.hdr{margin-bottom:16px}.brand{font-size:12px;font-weight:700;color:#007AFF;letter-spacing:.04em;text-transform:uppercase}h1{margin:4px 0 2px;font-size:24px;letter-spacing:-.02em}.meta{font-size:12.5px;color:#64748B}.card{background:#fff;border-radius:20px;padding:18px;margin-bottom:12px;box-shadow:0 6px 24px rgba(15,23,42,.05)}.lbl{font-size:12px;color:#64748B;font-weight:600}.big{font-size:30px;font-weight:800;margin-top:4px;font-variant-numeric:tabular-nums}.cf{display:grid;grid-template-columns:1fr 1fr;gap:10px;margin-top:12px}.cf-box{background:#F8FAFC;border-radius:14px;padding:12px}.inc{color:#16A34A;font-weight:700;font-size:15px;margin-top:2px}.exp{color:#E11D48;font-weight:700;font-size:15px;margin-top:2px}.row{display:flex;align-items:center;justify-content:space-between;padding:12px 0;border-bottom:1px solid #F1F5F9}.row:last-child{border-bottom:none}.acc-name{font-weight:600;font-size:14.5px}.acc-type{font-size:11.5px;color:#94A3B8;text-transform:uppercase}.acc-bal{font-weight:700;font-size:15px;font-variant-numeric:tabular-nums}.foot{text-align:center;font-size:11.5px;color:#94A3B8;margin-top:18px}</style></head><body><div class="wrap"><div class="hdr"><div class="brand">LTMsav · Chia sẻ số dư (Chỉ xem)</div><h1>${safeEsc(row.label)}</h1><div class="meta">Từ ${safeEsc(row.owner_name)} · Cập nhật: ${safeEsc(row.updated_at)} UTC</div></div>${snap.showTotal !== false ? `<div class="card"><div class="lbl">Tổng số dư chia sẻ</div><div class="big">${fmtVnd(snap.totalBalance || 0)}</div>${snap.showCashflow ? `<div class="cf"><div class="cf-box"><div class="lbl">Thu tháng này</div><div class="inc">+${fmtVnd(snap.thisMonthIncome || 0)}</div></div><div class="cf-box"><div class="lbl">Chi tháng này</div><div class="exp">−${fmtVnd(snap.thisMonthExpense || 0)}</div></div></div>` : ''}</div>` : ''}${accRows ? `<div class="card"><div class="lbl" style="margin-bottom:4px">Chi tiết ví</div>${accRows}</div>` : ''}<div class="foot">Chế độ chỉ xem · Dữ liệu do chủ tài khoản chủ động chia sẻ qua LTMsav Cloud.</div></div></body></html>`,
+          { status: 200, headers: { 'Content-Type': 'text/html; charset=utf-8', 'Cache-Control': 'no-store' } }
+        );
+      }
+
       // --- Authenticated User Endpoints ---
-      if (path.startsWith('/api/me') || path.startsWith('/api/backup') || path === '/api/auth/logout' || path === '/api/ai/chat') {
+      if (path.startsWith('/api/me') || path.startsWith('/api/backup') || path.startsWith('/api/shares') || path === '/api/auth/logout' || path === '/api/ai/chat') {
         const user = await getAuthUser(req, env);
         if (!user) return json({ error: 'Chưa đăng nhập hoặc phiên đã hết hạn.' }, 401);
 
@@ -403,6 +443,89 @@ export default {
         if (req.method === 'DELETE' && path === '/api/backup') {
           await env.DB.prepare('DELETE FROM user_backups WHERE user_id = ?').bind(user.id).run();
           return json({ ok: true });
+        }
+
+        // --- Balance Sharing (link /s/:token + direct @username) ---
+        if (req.method === 'GET' && path === '/api/shares') {
+          const mine = await env.DB.prepare(
+            'SELECT token, label, target_username, snapshot_json, expires_at, revoked, updated_at, created_at FROM balance_shares WHERE owner_user_id = ? AND revoked = 0 ORDER BY created_at DESC LIMIT 50'
+          ).bind(user.id).all();
+          const sharedWithMe = await env.DB.prepare(
+            'SELECT token, owner_name, label, snapshot_json, expires_at, updated_at FROM balance_shares WHERE LOWER(target_username) = ? AND revoked = 0 AND (expires_at IS NULL OR expires_at > ?) ORDER BY updated_at DESC LIMIT 50'
+          ).bind(user.username.toLowerCase(), Date.now()).all();
+          return json({
+            mine: (mine.results || []).map((r: any) => ({
+              token: r.token,
+              label: r.label,
+              targetUsername: r.target_username || undefined,
+              snapshot: (() => { try { return JSON.parse(r.snapshot_json); } catch { return {}; } })(),
+              expiresAt: r.expires_at,
+              updatedAt: r.updated_at,
+              shareUrl: `${url.origin}/s/${r.token}`,
+            })),
+            sharedWithMe: (sharedWithMe.results || []).map((r: any) => ({
+              token: r.token,
+              ownerName: r.owner_name,
+              label: r.label,
+              snapshot: (() => { try { return JSON.parse(r.snapshot_json); } catch { return {}; } })(),
+              expiresAt: r.expires_at,
+              updatedAt: r.updated_at,
+              shareUrl: `${url.origin}/s/${r.token}`,
+            })),
+          });
+        }
+
+        if (req.method === 'POST' && path === '/api/shares') {
+          const b = (await req.json()) as {
+            label?: string;
+            targetUsername?: string;
+            snapshot?: unknown;
+            expiresInDays?: number | null;
+          };
+          if (!b.snapshot || typeof b.snapshot !== 'object') {
+            return json({ error: 'Thiếu dữ liệu số dư để chia sẻ.' }, 400);
+          }
+          const token = randomHex(16);
+          const label = (b.label || 'Chia sẻ số dư').trim().slice(0, 80);
+          const targetUsername = (b.targetUsername || '').trim().toLowerCase().replace(/^@/, '').slice(0, 40) || null;
+          const expiresAt = typeof b.expiresInDays === 'number' && b.expiresInDays > 0
+            ? Date.now() + b.expiresInDays * 86_400_000
+            : null;
+          const snapStr = JSON.stringify(b.snapshot).slice(0, 16000);
+
+          await env.DB.prepare(
+            'INSERT INTO balance_shares (token, owner_user_id, owner_name, label, target_username, snapshot_json, expires_at) VALUES (?, ?, ?, ?, ?, ?, ?)'
+          ).bind(token, user.id, user.nickname || user.username, label, targetUsername, snapStr, expiresAt).run();
+
+          return json({
+            token,
+            label,
+            targetUsername: targetUsername || undefined,
+            expiresAt,
+            shareUrl: `${url.origin}/s/${token}`,
+            updatedAt: new Date().toISOString(),
+          });
+        }
+
+        const shareItemMatch = /^\/api\/shares\/([a-f0-9]{16,64})$/.exec(path);
+        if (shareItemMatch) {
+          const sToken = shareItemMatch[1];
+          if (req.method === 'PUT') {
+            const b = (await req.json()) as { snapshot?: unknown; label?: string };
+            if (!b.snapshot || typeof b.snapshot !== 'object') return json({ error: 'Thiếu snapshot.' }, 400);
+            const snapStr = JSON.stringify(b.snapshot).slice(0, 16000);
+            const res = await env.DB.prepare(
+              "UPDATE balance_shares SET snapshot_json = ?, label = COALESCE(?, label), updated_at = datetime('now') WHERE token = ? AND owner_user_id = ? AND revoked = 0"
+            ).bind(snapStr, b.label ? b.label.trim().slice(0, 80) : null, sToken, user.id).run();
+            if (!res.meta.changes) return json({ error: 'Không tìm thấy liên kết chia sẻ.' }, 404);
+            return json({ ok: true, updatedAt: new Date().toISOString() });
+          }
+          if (req.method === 'DELETE') {
+            await env.DB.prepare(
+              'DELETE FROM balance_shares WHERE token = ? AND owner_user_id = ?'
+            ).bind(sToken, user.id).run();
+            return json({ ok: true });
+          }
         }
 
         // --- Gemini AI Proxy (hides GEMINI_API_KEY, enforces daily quota) ---

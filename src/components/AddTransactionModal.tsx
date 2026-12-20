@@ -1,3 +1,5 @@
+import React, { useEffect, useId, useState } from 'react';
+import { X, Plus, RotateCcw } from 'lucide-react';
 import { confirmAction } from './Confirmation';
 import { DateField } from './DateField';
 import { IOSSelect } from './IOSSelect';
@@ -5,10 +7,9 @@ import { CategoryPicker } from './CategoryPicker';
 import { localDateKey } from '../services/recurrence';
 import { categoryTypeFor } from '../services/categoryCatalog';
 import { useDialogFocus } from '../hooks/useDialogFocus';
-import React, { useState, useEffect, useId } from 'react';
-import { Account, Category, TransactionType, Transaction, CategoryActions } from '../types';
-import { X, Check, ArrowRightLeft, ArrowUpRight, ArrowDownLeft, Plus } from 'lucide-react';
+import { Account, Category, CategoryActions, Transaction, TransactionType } from '../types';
 import { useLanguage } from '../contexts/LanguageContext';
+import { GlassTabs } from '../ui/glass';
 
 interface AddTransactionModalProps extends CategoryActions {
   accounts: Account[];
@@ -17,6 +18,8 @@ interface AddTransactionModalProps extends CategoryActions {
   onClose: () => void;
   onAdd: (tx: Omit<Transaction, 'id' | 'createdAt'>) => void;
 }
+
+const AMOUNT_SHORTCUTS = [20000, 50000, 100000, 200000, 500000, 1000000];
 
 export const AddTransactionModal: React.FC<AddTransactionModalProps> = ({
   accounts,
@@ -41,23 +44,38 @@ export const AddTransactionModal: React.FC<AddTransactionModalProps> = ({
   const [note, setNote] = useState<string>('');
   const [person, setPerson] = useState<string>('');
   const [submitError, setSubmitError] = useState('');
+
   useEffect(() => {
     if (isOpen) {
       setAccountId(accounts[0]?.id || '');
       setTargetAccountId(accounts[1]?.id || '');
       setSubmitError('');
     }
-  }, [isOpen]);
+  }, [isOpen, accounts]);
+
   const requestClose = async () => {
-    if (!(amount || description || note || person) || await confirmAction(t('discardTransactionDraft'))) onClose();
+    if (!(amount || description || note || person) || (await confirmAction(t('discardTransactionDraft')))) {
+      onClose();
+    }
   };
+
   const dialogRef = useDialogFocus(isOpen, requestClose);
   if (!isOpen) return null;
 
   const numAmount = Math.max(0, parseInt(amount.replace(/\D/g, ''), 10) || 0);
+  const selectedAccount = accounts.find(a => a.id === accountId);
+
+  const accentColor =
+    type === 'income'
+      ? 'var(--income)'
+      : type === 'transfer'
+      ? 'var(--accent)'
+      : type === 'lend'
+      ? '#a855f7'
+      : 'var(--expense)';
 
   const handleQuickAdd = (delta: number) => {
-    setAmount((numAmount + delta).toString());
+    setAmount(String(numAmount + delta));
   };
 
   const handleTypeChange = (newType: TransactionType) => {
@@ -75,7 +93,10 @@ export const AddTransactionModal: React.FC<AddTransactionModalProps> = ({
       setSubmitError('Vui lòng chọn tài khoản nguồn hợp lệ.');
       return;
     }
-    if (type === 'transfer' && (!targetAccountId || targetAccountId === accountId || !accounts.some(a => a.id === targetAccountId))) {
+    if (
+      type === 'transfer' &&
+      (!targetAccountId || targetAccountId === accountId || !accounts.some(a => a.id === targetAccountId))
+    ) {
       setSubmitError('Tài khoản nhận phải khác tài khoản nguồn.');
       return;
     }
@@ -86,121 +107,163 @@ export const AddTransactionModal: React.FC<AddTransactionModalProps> = ({
     setSubmitError('');
 
     try {
-    onAdd({
-      type,
-      amount: numAmount,
-      accountId,
-      targetAccountId: type === 'transfer' ? targetAccountId : undefined,
-      categoryId,
-      date,
-      description: description.trim() || (type === 'transfer' ? t('transfer') : type === 'income' ? t('newIncome') : t('newExpense')),
-      note: note.trim() || undefined,
-      person: person.trim() || undefined,
-    });
-
+      onAdd({
+        type,
+        amount: numAmount,
+        accountId,
+        targetAccountId: type === 'transfer' ? targetAccountId : undefined,
+        categoryId,
+        date,
+        description:
+          description.trim() ||
+          (type === 'transfer' ? t('transfer') : type === 'income' ? t('newIncome') : t('newExpense')),
+        note: note.trim() || undefined,
+        person: person.trim() || undefined,
+      });
     } catch (error) {
       setSubmitError(error instanceof Error ? error.message : String(error));
       return;
     }
+
     onClose();
-    // reset form
     setAmount('');
     setDescription('');
     setNote('');
     setPerson('');
   };
 
+  const suggestions =
+    type === 'expense'
+      ? ['Cà phê ☕', 'Ăn trưa 🍜', 'Đi chợ 🛒', 'Đổ xăng ⛽', 'Mua sắm 🛍️', 'Tiền điện ⚡']
+      : type === 'income'
+      ? ['Lương 💵', 'Thưởng 🎁', 'Thu nợ 🔄', 'Bán hàng 📈']
+      : type === 'lend'
+      ? ['Cho bạn mượn 🤝', 'Tạm ứng 👥']
+      : ['Chuyển tiết kiệm 🏦', 'Rút tiền mặt 🏧'];
+
+  const ctaLabel =
+    type === 'income'
+      ? 'Ghi khoản thu'
+      : type === 'transfer'
+      ? 'Chuyển tiền'
+      : type === 'lend'
+      ? 'Ghi cho vay'
+      : 'Ghi khoản chi';
 
   return (
-    <div className="transaction-overlay fixed inset-0 z-50 flex items-center justify-center bg-black/60 dark:bg-black/75 backdrop-blur-sm animate-fade-in">
-      <div ref={dialogRef} role="dialog" aria-modal="true" aria-label={t('addTransactionTitle')} className="transaction-dialog border border-white/90 dark:border-slate-800 shadow-[0_25px_80px_rgba(24,112,209,.25)] overflow-hidden flex flex-col animate-pop-in">
-        
-        {submitError && <p role="alert" className="p-4 text-rose-700 dark:text-rose-300">{submitError}</p>}
-        <header className="silver-editor-toolbar"><button type="button" onClick={requestClose} aria-label={t('cancel')} className="silver-round-button"><X size={21}/></button><button type="submit" form={formId} className="silver-primary silver-toolbar-save">{t('saveAction')}</button></header>
-        <h2 className="silver-editor-title">{t('addTransactionTitle')}</h2>
+    <div
+      className="fixed inset-0 z-50 flex items-end sm:items-center justify-center bg-black/45 backdrop-blur-md p-0 sm:p-4 animate-fade-in"
+      onClick={e => {
+        if (e.target === e.currentTarget) void requestClose();
+      }}
+    >
+      <div
+        ref={dialogRef}
+        role="dialog"
+        aria-modal="true"
+        aria-label={t('addTransactionTitle')}
+        className="transaction-dialog w-full sm:max-w-lg max-h-[92dvh] rounded-t-[30px] sm:rounded-[30px] border border-[var(--glass-border)] bg-[var(--glass-sheet)] backdrop-blur-2xl shadow-[0_24px_80px_rgba(0,0,0,0.28)] overflow-hidden flex flex-col animate-pop-in"
+      >
+        {/* Drag handle (mobile) */}
+        <div className="flex justify-center pt-2.5 sm:hidden">
+          <div className="w-10 h-1 rounded-full bg-[var(--fg-muted)]/30" />
+        </div>
 
-        {/* Form Body */}
-        <form id={formId} onSubmit={handleSubmit} className="silver-editor-form min-h-0 overflow-y-auto p-5 space-y-4 flex-1">
-          {/* Type Selector */}
-          <div>
-            <label className="text-xs font-semibold uppercase tracking-wider text-slate-500 dark:text-slate-400 mb-1.5 block">
-              {t('transactionType')}
-            </label>
-            <div className="grid grid-cols-4 gap-1.5 p-1 bg-[#eaf3fb] dark:bg-slate-950 rounded-xl border border-slate-200 dark:border-slate-800">
-              <button
-                type="button"
-                onClick={() => handleTypeChange('expense')}
-                className={`py-2 text-xs font-medium rounded-lg transition ${
-                  type === 'expense'
-                    ? 'bg-rose-600 text-white shadow-sm'
-                    : 'text-slate-500 dark:text-slate-400 hover:text-slate-900 dark:hover:text-white'
-                }`}
-              >
-                {t('expense')}
-              </button>
-              <button
-                type="button"
-                onClick={() => handleTypeChange('income')}
-                className={`py-2 text-xs font-medium rounded-lg transition ${
-                  type === 'income'
-                    ? 'bg-emerald-600 text-white shadow-sm'
-                    : 'text-slate-500 dark:text-slate-400 hover:text-slate-900 dark:hover:text-white'
-                }`}
-              >
-                {t('income')}
-              </button>
-              <button
-                type="button"
-                onClick={() => handleTypeChange('transfer')}
-                className={`py-2 text-xs font-medium rounded-lg transition ${
-                  type === 'transfer'
-                    ? 'bg-blue-600 text-white shadow-sm'
-                    : 'text-slate-500 dark:text-slate-400 hover:text-slate-900 dark:hover:text-white'
-                }`}
-              >
-                {t('transfer')}
-              </button>
-              <button
-                type="button"
-                onClick={() => handleTypeChange('lend')}
-                className={`py-2 text-xs font-medium rounded-lg transition ${
-                  type === 'lend'
-                    ? 'bg-purple-600 text-white shadow-sm'
-                    : 'text-slate-500 dark:text-slate-400 hover:text-slate-900 dark:hover:text-white'
-                }`}
-              >
-                {t('loan')}
-              </button>
-            </div>
+        {/* Clean Single Header */}
+        <header className="flex items-center justify-between px-5 pt-3 pb-2.5">
+          <div className="min-w-0">
+            <h2 className="text-[20px] font-bold tracking-[-0.02em] text-[var(--fg)]">
+              {t('addTransactionTitle')}
+            </h2>
+            {selectedAccount && (
+              <p className="text-[11.5px] text-[var(--fg-muted)] tabular-nums">
+                {selectedAccount.name} · Số dư {selectedAccount.balance.toLocaleString('vi-VN')} ₫
+              </p>
+            )}
           </div>
+          <button
+            type="button"
+            onClick={() => void requestClose()}
+            aria-label={t('cancel')}
+            className="lg-orb shrink-0"
+            style={{ width: 36, height: 36 }}
+          >
+            <X size={18} />
+          </button>
+        </header>
 
-          {/* Amount Hero Card */}
-          <div className="relative overflow-hidden p-4 rounded-2xl bg-gradient-to-br from-blue-500/5 via-slate-500/5 to-indigo-500/5 border border-slate-200/90 dark:border-slate-800/90 shadow-xs">
-            <label className="text-xs font-semibold uppercase tracking-wider text-slate-500 dark:text-slate-400 mb-1.5 block">
-              {t('amountVnd')}
-            </label>
-            <div className="relative">
+        {/* Scrollable Body */}
+        <form
+          id={formId}
+          onSubmit={handleSubmit}
+          className="min-h-0 overflow-y-auto px-5 pb-4 space-y-4 flex-1"
+        >
+          {submitError && (
+            <p
+              role="alert"
+              className="px-3.5 py-2.5 rounded-2xl bg-rose-500/12 border border-rose-500/30 text-[12.5px] font-medium text-rose-600 dark:text-rose-300"
+            >
+              {submitError}
+            </p>
+          )}
+
+          {/* Sliding Liquid Glass Type Tabs */}
+          <GlassTabs<TransactionType>
+            ariaLabel={t('transactionType')}
+            value={type}
+            onChange={handleTypeChange}
+            options={[
+              { value: 'expense', label: t('expense') },
+              { value: 'income', label: t('income') },
+              { value: 'transfer', label: t('transfer') },
+              { value: 'lend', label: t('loan') },
+            ]}
+          />
+
+          {/* Hero Amount Card */}
+          <div className="p-4 rounded-[24px] bg-[var(--glass-well)] border border-[var(--glass-border-outer)] space-y-3">
+            <div className="flex items-center justify-between">
+              <span className="text-[11px] font-semibold uppercase tracking-[0.06em] text-[var(--fg-muted)]">
+                {t('amountVnd')}
+              </span>
+              {numAmount > 0 && (
+                <button
+                  type="button"
+                  onClick={() => setAmount('')}
+                  className="inline-flex items-center gap-1 text-[11px] font-medium text-[var(--fg-muted)] hover:text-[var(--fg)]"
+                >
+                  <RotateCcw size={11} /> Xóa
+                </button>
+              )}
+            </div>
+
+            <div className="relative flex items-center justify-center">
               <input
                 type="text"
+                inputMode="numeric"
                 value={numAmount ? numAmount.toLocaleString('vi-VN') : ''}
                 onChange={e => setAmount(e.target.value.replace(/\D/g, ''))}
                 placeholder="0"
-                className="amount-input w-full pl-4 pr-12 py-3 bg-white/90 dark:bg-slate-950/90 border border-slate-200 dark:border-slate-800 rounded-2xl text-2xl font-black text-slate-900 dark:text-white tabular-nums focus:outline-none focus:border-blue-500 focus:ring-2 focus:ring-blue-500/20 transition shadow-inner"
                 required
-                inputMode="numeric"
+                className="w-full text-center bg-transparent text-[38px] leading-none font-extrabold tracking-[-0.03em] tabular-nums focus:outline-none py-1 pr-7"
+                style={{ color: numAmount > 0 ? accentColor : 'var(--fg-muted)' }}
               />
-              <span className="absolute right-4 top-1/2 -translate-y-1/2 text-slate-400 dark:text-slate-500 font-bold text-lg">
+              <span
+                className="absolute right-2 text-[22px] font-bold pointer-events-none"
+                style={{ color: numAmount > 0 ? accentColor : 'var(--fg-muted)' }}
+              >
                 ₫
               </span>
             </div>
-            {/* Quick shortcuts */}
-            <div className="flex flex-wrap gap-1.5 mt-2.5">
-              {[50000, 100000, 200000, 500000, 1000000].map(val => (
+
+            {/* Quick amount chips (horizontal scroll) */}
+            <div className="lg-carousel">
+              {AMOUNT_SHORTCUTS.map(val => (
                 <button
                   key={val}
                   type="button"
                   onClick={() => handleQuickAdd(val)}
-                  className="px-2.5 py-1 text-xs font-semibold rounded-lg bg-white/95 dark:bg-slate-800 text-slate-700 dark:text-slate-200 hover:bg-blue-50 dark:hover:bg-slate-700 hover:text-blue-600 dark:hover:text-blue-400 border border-slate-200/80 dark:border-slate-700/60 shadow-xs transition active:scale-95"
+                  className="shrink-0 px-3 py-1.5 rounded-full text-[12px] font-semibold bg-[var(--glass-control)] border border-[var(--glass-border)] text-[var(--fg)] active:scale-95 transition tabular-nums"
                 >
                   +{val >= 1000000 ? `${val / 1000000}M` : `${val / 1000}k`}
                 </button>
@@ -208,9 +271,9 @@ export const AddTransactionModal: React.FC<AddTransactionModalProps> = ({
             </div>
           </div>
 
-          {/* Description */}
-          <div>
-            <label className="text-xs font-semibold uppercase tracking-wider text-slate-500 dark:text-slate-400 mb-1.5 block">
+          {/* Description + Quick chips */}
+          <div className="space-y-2">
+            <label className="text-[11px] font-semibold uppercase tracking-[0.06em] text-[var(--fg-muted)] block px-1">
               {t('transactionDesc')}
             </label>
             <input
@@ -218,137 +281,152 @@ export const AddTransactionModal: React.FC<AddTransactionModalProps> = ({
               value={description}
               onChange={e => setDescription(e.target.value)}
               placeholder={t('transactionDescPlaceholder')}
-              className="w-full px-4 py-2.5 bg-slate-50 dark:bg-slate-950 border border-slate-200 dark:border-slate-800 rounded-xl text-slate-900 dark:text-white placeholder-slate-400 dark:placeholder-slate-500 text-sm focus:outline-none focus:border-blue-500 transition"
+              className="lg-input"
               required
             />
-            {/* Quick description chips */}
-            <div className="flex flex-wrap gap-1.5 mt-2">
-              {(type === 'expense' 
-                ? ['Cà phê ☕', 'Ăn trưa 🍜', 'Đi chợ 🛒', 'Đổ xăng ⛽', 'Mua sắm 🛍️', 'Tiền điện ⚡']
-                : type === 'income'
-                ? ['Lương 💵', 'Thưởng 🎁', 'Thu nợ 🔄', 'Bán hàng 📈']
-                : type === 'lend'
-                ? ['Cho bạn mượn 🤝', 'Đồng nghiệp tạm ứng 👥']
-                : ['Chuyển tiền tiết kiệm 🏦', 'Rút tiền mặt 🏧']
-              ).map(suggestion => (
+            <div className="lg-carousel">
+              {suggestions.map(s => (
                 <button
-                  key={suggestion}
+                  key={s}
                   type="button"
-                  onClick={() => setDescription(suggestion.replace(/ [^\s]+$/, ''))}
-                  className="px-2 py-0.5 text-[11px] font-medium rounded-md bg-slate-100 dark:bg-slate-800/90 text-slate-600 dark:text-slate-300 hover:bg-slate-200 dark:hover:bg-slate-700 border border-slate-200/60 dark:border-slate-700/40 transition"
+                  onClick={() => setDescription(s.replace(/ [^\s]+$/, ''))}
+                  className="shrink-0 px-2.5 py-1 rounded-full text-[11.5px] font-medium bg-[var(--glass-well)] border border-[var(--glass-border-outer)] text-[var(--fg-muted)] hover:text-[var(--fg)] active:scale-95 transition"
                 >
-                  {suggestion}
+                  {s}
                 </button>
               ))}
             </div>
           </div>
 
-          {/* Account & Category */}
-          <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
-            <div>
-              <label className="text-xs font-semibold uppercase tracking-wider text-slate-500 dark:text-slate-400 mb-1.5 block">
-                {type === 'transfer' ? t('fromAccount') : t('moneySourcesCount')}
-              </label>
-              <IOSSelect label={type === 'transfer' ? t('fromAccount') : t('moneySourcesCount')}
-                value={accountId}
-                onChange={e => setAccountId(e.target.value)}
-                className="w-full px-3 py-2.5 bg-slate-50 dark:bg-slate-950 border border-slate-200 dark:border-slate-800 rounded-xl text-slate-900 dark:text-white text-sm focus:outline-none focus:border-emerald-500"
-              >
-                {accounts.map(acc => (
-                  <option key={acc.id} value={acc.id} data-icon={acc.iconName} data-color={acc.color} data-detail={acc.balance.toLocaleString('vi-VN')+' ₫'}>
-                    {acc.name}
-                  </option>
-                ))}
-              </IOSSelect>
-            </div>
-
-            {type === 'transfer' ? (
+          {/* Account & Category grouped glass block */}
+          <div className="p-3.5 rounded-[22px] bg-[var(--glass-well)] border border-[var(--glass-border-outer)] space-y-3">
+            <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
               <div>
-                <label className="text-xs font-semibold uppercase tracking-wider text-slate-500 dark:text-slate-400 mb-1.5 block">
-                  {t('toAccountLabel')}
+                <label className="text-[11px] font-semibold uppercase tracking-[0.06em] text-[var(--fg-muted)] mb-1 block">
+                  {type === 'transfer' ? t('fromAccount') : t('moneySourcesCount')}
                 </label>
-                <IOSSelect label={t('toAccountLabel')}
-                  value={targetAccountId}
-                  onChange={e => setTargetAccountId(e.target.value)}
-                  className="w-full px-3 py-2.5 bg-slate-50 dark:bg-slate-950 border border-slate-200 dark:border-slate-800 rounded-xl text-slate-900 dark:text-white text-sm focus:outline-none focus:border-emerald-500"
+                <IOSSelect
+                  label={type === 'transfer' ? t('fromAccount') : t('moneySourcesCount')}
+                  value={accountId}
+                  onChange={e => setAccountId(e.target.value)}
+                  className="lg-input"
                 >
-                  {accounts
-                    .filter(a => a.id !== accountId)
-                    .map(acc => (
-                      <option key={acc.id} value={acc.id} data-icon={acc.iconName} data-color={acc.color} data-detail={acc.balance.toLocaleString('vi-VN')+' ₫'}>
-                        {acc.name}
-                      </option>
-                    ))}
+                  {accounts.map(acc => (
+                    <option
+                      key={acc.id}
+                      value={acc.id}
+                      data-icon={acc.iconName}
+                      data-color={acc.color}
+                      data-detail={`${acc.balance.toLocaleString('vi-VN')} ₫`}
+                    >
+                      {acc.name}
+                    </option>
+                  ))}
                 </IOSSelect>
               </div>
-            ) : (
-              <div>
-                <CategoryPicker categories={categories} type={categoryTypeFor(type)} value={categoryId} onChange={setCategoryId}
-                  
-                  onCreateCategory={onCreateCategory} onUpdateCategory={onUpdateCategory} onDeleteCategory={onDeleteCategory} />
-              </div>
-            )}
-          </div>
 
-          {/* Date & Person */}
-          <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
-            <div>
-              <label className="text-xs font-semibold uppercase tracking-wider text-slate-500 dark:text-slate-400 mb-1.5 block">
-                {t('transactionDate')}
-              </label>
-              <DateField label={t('transactionDate')}
-                type="date"
-                value={date}
-                onChange={e => setDate(e.target.value)}
-                className="w-full px-3 py-2.5 bg-slate-50 dark:bg-slate-950 border border-slate-200 dark:border-slate-800 rounded-xl text-slate-900 dark:text-white text-sm focus:outline-none focus:border-emerald-500"
-                required
-              />
+              {type === 'transfer' ? (
+                <div>
+                  <label className="text-[11px] font-semibold uppercase tracking-[0.06em] text-[var(--fg-muted)] mb-1 block">
+                    {t('toAccountLabel')}
+                  </label>
+                  <IOSSelect
+                    label={t('toAccountLabel')}
+                    value={targetAccountId}
+                    onChange={e => setTargetAccountId(e.target.value)}
+                    className="lg-input"
+                  >
+                    {accounts
+                      .filter(a => a.id !== accountId)
+                      .map(acc => (
+                        <option
+                          key={acc.id}
+                          value={acc.id}
+                          data-icon={acc.iconName}
+                          data-color={acc.color}
+                          data-detail={`${acc.balance.toLocaleString('vi-VN')} ₫`}
+                        >
+                          {acc.name}
+                        </option>
+                      ))}
+                  </IOSSelect>
+                </div>
+              ) : (
+                <div>
+                  <CategoryPicker
+                    categories={categories}
+                    type={categoryTypeFor(type)}
+                    value={categoryId}
+                    onChange={setCategoryId}
+                    onCreateCategory={onCreateCategory}
+                    onUpdateCategory={onUpdateCategory}
+                    onDeleteCategory={onDeleteCategory}
+                  />
+                </div>
+              )}
             </div>
 
-            {(type === 'lend' || type === 'debt_repay') && (
+            <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
               <div>
-                <label className="text-xs font-semibold uppercase tracking-wider text-slate-500 dark:text-slate-400 mb-1.5 block">
-                  {t('relatedPersonLabel')}
+                <label className="text-[11px] font-semibold uppercase tracking-[0.06em] text-[var(--fg-muted)] mb-1 block">
+                  {t('transactionDate')}
                 </label>
-                <input
-                  type="text"
-                  value={person}
-                  onChange={e => setPerson(e.target.value)}
-                  placeholder={t('relatedPersonExample')}
-                  className="w-full px-3 py-2.5 bg-slate-50 dark:bg-slate-950 border border-slate-200 dark:border-slate-800 rounded-xl text-slate-900 dark:text-white text-sm placeholder-slate-400 dark:placeholder-slate-500 focus:outline-none focus:border-emerald-500"
+                <DateField
+                  label={t('transactionDate')}
+                  type="date"
+                  value={date}
+                  onChange={e => setDate(e.target.value)}
+                  className="lg-input"
+                  required
                 />
               </div>
-            )}
-          </div>
 
-          {/* Note */}
-          <div>
-            <label className="text-xs font-semibold uppercase tracking-wider text-slate-500 dark:text-slate-400 mb-1.5 block">
-              {t('extraNote')}
-            </label>
-            <input
-              type="text"
-              value={note}
-              onChange={e => setNote(e.target.value)}
-              placeholder={t('locationDetails')}
-              className="w-full px-3 py-2.5 bg-slate-50 dark:bg-slate-950 border border-slate-200 dark:border-slate-800 rounded-xl text-slate-900 dark:text-white text-sm placeholder-slate-400 dark:placeholder-slate-500 focus:outline-none focus:border-emerald-500"
-            />
+              {(type === 'lend' || type === 'debt_repay') && (
+                <div>
+                  <label className="text-[11px] font-semibold uppercase tracking-[0.06em] text-[var(--fg-muted)] mb-1 block">
+                    {t('relatedPersonLabel')}
+                  </label>
+                  <input
+                    type="text"
+                    value={person}
+                    onChange={e => setPerson(e.target.value)}
+                    placeholder={t('relatedPersonExample')}
+                    className="lg-input"
+                  />
+                </div>
+              )}
+            </div>
+
+            <div>
+              <label className="text-[11px] font-semibold uppercase tracking-[0.06em] text-[var(--fg-muted)] mb-1 block">
+                {t('extraNote')}
+              </label>
+              <input
+                type="text"
+                value={note}
+                onChange={e => setNote(e.target.value)}
+                placeholder={t('locationDetails')}
+                className="lg-input"
+              />
+            </div>
           </div>
         </form>
 
-        {/* Footer Actions */}
-        <div className="dialog-footer px-5 py-3.5 border-t border-slate-200 dark:border-slate-800 bg-white/95 dark:bg-slate-900/90 flex items-center justify-end">
+        {/* Single Clear Footer Action */}
+        <footer
+          className="px-5 pt-3 border-t border-[var(--glass-border-outer)] bg-[var(--glass-sheet)]"
+          style={{ paddingBottom: 'max(14px, env(safe-area-inset-bottom))' }}
+        >
           <button
             type="submit"
             form={formId}
             disabled={numAmount <= 0}
-            className="flex items-center justify-center gap-2 w-full py-3 bg-blue-600 hover:bg-blue-700 hover:brightness-105 disabled:opacity-50 disabled:pointer-events-none text-white text-sm font-semibold rounded-2xl shadow-lg shadow-blue-500/20 transition"
+            className="lg-btn lg-btn-primary w-full py-3.5 text-[15px] font-bold disabled:opacity-45 disabled:pointer-events-none"
           >
-            <Plus className="w-4 h-4" />
-            <span>{t('addTransactionBtn')}</span>
+            <Plus size={18} />
+            <span>{ctaLabel}</span>
           </button>
-        </div>
-
+        </footer>
       </div>
     </div>
   );
