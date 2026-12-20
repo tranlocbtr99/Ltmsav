@@ -30,7 +30,7 @@ const EXPLICIT_PERSONAL_QUERY_PATTERN =
  * Verbs/nouns that suggest a quick transaction posting command.
  */
 const TRANSACTION_VERB_PATTERN =
-  /\b(an|uong|cafe|ca phe|com|pho|bun|tra sua|banh|xang|do xang|grab|taxi|gui xe|sua xe|mua|chi|tra tien|thanh toan|dong tien|tieu|nhan|luong|thuong|hoan tien|cashback|ban do|tien lai|chuyen|rut|nap|gui tiet kiem|cho .+ (?:vay|muon)|tra no|thanh toan no|tien dien|tien nuoc|tien nha|wifi|internet|thuoc|hoc phi|shopee|lazada)\b/;
+  /\b(an|uong|cafe|ca phe|com|pho|bun|tra sua|banh|xang|do xang|grab|taxi|gui xe|sua xe|mua|chi|tru|tra tien|thanh toan|dong tien|tieu|thu|thu vao|cong|them|nhan|luong|thuong|hoan tien|cashback|ban do|tien lai|co tuc|loi nhuan|chuyen|rut|nap|gui|gui tiet kiem|cho .+ (?:vay|muon)|tra no|thanh toan no|tien dien|tien nuoc|tien nha|wifi|internet|thuoc|hoc phi|shopee|lazada)\b/;
 
 /**
  * Signals that the message is a question or hypothetical rather than a posted command.
@@ -70,10 +70,17 @@ export function classifyAiIntent(
 
   // 2. Quick transaction command MUST be checked BEFORE personal_finance,
   //    so statements mentioning account names containing finance nouns (e.g.
-  //    "Chi 6tr250 tiền tiết kiệm ngân hàng để mua điện thoại") always become
+  //    "Chi 6tr250 tiền tiết kiệm ngân hàng để mua điện thoại" or
+  //    "Thu 111006 vào tài khoản tiết kiệm ngân hàng") always become
   //    real draft cards instead of conversational text.
-  if (values.length >= 1 && TRANSACTION_VERB_PATTERN.test(s) && !isQuestionOrHypothetical) {
-    return 'transaction_command';
+  if (values.length >= 1 && !isQuestionOrHypothetical) {
+    if (TRANSACTION_VERB_PATTERN.test(s)) {
+      return 'transaction_command';
+    }
+    // Shorthand with explicit money + wallet + direction preposition (e.g. "111.006 vào Tiết kiệm ngân hàng")
+    if (mentions.length >= 1 && /\b(vao|tu|bang|qua|sang|den|ve)\b/.test(s)) {
+      return 'transaction_command';
+    }
   }
 
   // Also catch explicit account transfers with money.

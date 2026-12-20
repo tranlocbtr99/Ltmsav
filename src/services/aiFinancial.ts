@@ -223,11 +223,17 @@ export function parseVietnameseFinancialCommand(text: string, accountNames: stri
     else if (/\b(hoan tien|cashback)\b/.test(s)) {
         kind = 'income';
     }
-    else if (/\b(chi|mua|tra tien|thanh toan|dong tien|tra luong|chuyen luong|chi thuong|tra thuong|an|uong|do xang|tieu|chuyen cho|chuyen khoan cho)\b/.test(s)) {
+    else if (/\b(chi|tru|mua|tra tien|thanh toan|dong tien|tra luong|chuyen luong|chi thuong|tra thuong|an|uong|do xang|tieu|chuyen cho|chuyen khoan cho)\b/.test(s)) {
         kind = 'expense';
     }
-    else if (/\b(nhan|luong|thuong|thu nhap|duoc cho|ban do|tien lai|hoan tien)\b/.test(s)) {
+    else if (/\b(thu|thu vao|cong|them|nhan|luong|thuong|thu nhap|duoc cho|ban do|tien lai|co tuc|loi nhuan|hoan tien)\b/.test(s)) {
         kind = 'income';
+    }
+    else if (amount > 0 && mentions.length === 1 && /\b(vao|ve)\b/.test(s)) {
+        kind = 'income';
+    }
+    else if (amount > 0 && mentions.length === 1 && /\b(tu|bang|qua)\b/.test(s)) {
+        kind = 'expense';
     }
     else if (!/\b(cafe|ca phe|com|pho|bun|xang|grab|tien dien|tien nuoc|tien nha|thuoc|hoc phi)\b/.test(s))
         return review('Chưa rõ đây là thu, chi hay chuyển tiền. Hãy nêu loại giao dịch, số tiền và tài khoản.');

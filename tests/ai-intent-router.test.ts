@@ -146,6 +146,20 @@ test('overlapping account names resolve to exact or longest wallet match', () =>
   assert.equal(r4.commands?.[0].amount, 6250000);
   assert.equal(r4.commands?.[0].account, 'Tiết kiệm ngân hàng');
   assert.equal(r4.clarification_question, null);
+
+  const inc1 = 'Thu 111006 vào tài khoản tiết kiệm ngân hàng';
+  assert.equal(classifyAiIntent(inc1, realNames), 'transaction_command');
+  const r5 = parseVietnameseFinancialCommand(inc1, realNames, cats);
+  assert.equal(r5.commands?.[0].kind, 'income');
+  assert.equal(r5.commands?.[0].amount, 111006);
+  assert.equal(r5.commands?.[0].account, 'Tiết kiệm ngân hàng');
+
+  const inc2 = '111.006 vào Tiết kiệm ngân hàng';
+  assert.equal(classifyAiIntent(inc2, realNames), 'transaction_command');
+  const r6 = parseVietnameseFinancialCommand(inc2, realNames, cats);
+  assert.equal(r6.commands?.[0].kind, 'income');
+  assert.equal(r6.commands?.[0].amount, 111006);
+  assert.equal(r6.commands?.[0].account, 'Tiết kiệm ngân hàng');
 });
 
 test('buildDraftFeedbackMessage warns on large expenses and congratulates on income', () => {
