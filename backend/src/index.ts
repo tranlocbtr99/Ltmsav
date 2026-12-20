@@ -416,15 +416,22 @@ export default {
           const body = (await req.json()) as {
             prompt?: string;
             messages?: { role?: string; text?: string }[];
+            contents?: unknown[];
+            tools?: unknown[];
             systemInstruction?: string;
             context?: unknown;
             temperature?: number;
           };
 
+          const hasRawContents = Array.isArray(body.contents) && body.contents.length > 0;
           const hasMessages = Array.isArray(body.messages) && body.messages.length > 0;
-          if (!hasMessages && !body.prompt) return json({ error: 'Thiếu nội dung prompt hoặc messages.' }, 400);
+          if (!hasRawContents && !hasMessages && !body.prompt) {
+            return json({ error: 'Thiếu nội dung prompt, messages hoặc contents.' }, 400);
+          }
 
-          const contents = hasMessages
+          const contents = hasRawContents
+            ? body.contents!.slice(-24)
+            : hasMessages
             ? body.messages!
                 .slice(-20)
                 .filter(m => m && typeof m.text === 'string' && m.text.trim().length > 0)
@@ -457,7 +464,7 @@ export default {
             sysParts.push(`Quy tắc huấn luyện trực tuyến:\n${extraRuleRow.value.trim().slice(0, 4000)}`);
           }
           // Privacy boundary: only attach financial context if the client explicitly sent it.
-          if (hasMessages && body.context) {
+          if ((hasMessages || hasRawContents) && body.context) {
             sysParts.push(`Dữ liệu tài chính cá nhân (JSON): ${JSON.stringify(body.context).slice(0, 16000)}`);
           }
 
@@ -468,6 +475,9 @@ export default {
             contents,
             generationConfig: { temperature },
           };
+          if (Array.isArray(body.tools) && body.tools.length > 0) {
+            gemPayload.tools = body.tools;
+          }
           if (sysParts.length > 0) {
             gemPayload.systemInstruction = { parts: [{ text: sysParts.join('\n\n') }] };
           }

@@ -1,8 +1,8 @@
 {
   "applicationId": "com.ltmsav.app",
-  "versionCode": 60302,
-  "versionName": "6.3.2",
-  "previousVersionCode": 60301,
+  "versionCode": 60400,
+  "versionName": "6.4.0",
+  "previousVersionCode": 60302,
   "certificateSha256": "fd714dfb07beaaca658d99bdcab1982c964eeb3c24e1f66c0ab084ae14731ac7",
   "baselineVerified": false,
   "reportedInstalledVersion": "1.9.2500",

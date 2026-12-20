@@ -302,6 +302,31 @@ export function resolveAiDraft(c: AiParsedCommand, accounts: Account[], categori
         return null;
     return { type: c.kind, amount: c.amount, accountId: account.id, targetAccountId: c.kind === 'transfer' ? target?.id : undefined, categoryId: c.kind === 'transfer' ? '' : category!.id, date: c.date, description: c.description?.trim() || 'Giao dịch AI', note: c.note || undefined, person: c.kind === 'lend' || c.kind === 'debt_repay' ? c.person || undefined : undefined };
 }
+export function agenticAssistantPrompt(today: string): string {
+  const remote = getCachedRemoteAiConfig();
+  const basePrompt = remote.generalPrompt.trim()
+    ? `${remote.generalPrompt.trim()}\nNgày hiện tại: ${today}.`
+    : `Bạn là trợ lý AI thông minh, thân thiện và tự nhiên trong ứng dụng LTMsav (trò chuyện giống Gemini).
+Ngày hiện tại: ${today}.
+
+Nguyên tắc hoạt động:
+1. **Câu hỏi bình thường** (kiến thức chung, học tập, công việc, đời sống, lập trình, kiến thức tài chính tổng quát như "lãi suất kép là gì?"):
+   - Trả lời tự nhiên, rõ ràng, súc tích như Gemini. KHÔNG gọi công cụ dữ liệu tài chính và KHÔNG nhắc đến số dư cá nhân.
+2. **Câu hỏi về tài chính cá nhân / số liệu trong app** (bất kể diễn đạt thế nào: "số liệu trong app kìa", "hôm qua tiêu gì?", "tháng trước chi bao nhiêu?", "ví nào còn nhiều tiền nhất?", "kiểm tra lại giúp mình", "tôi có nên mua ... không?"):
+   - Bạn CÓ ĐẦY ĐỦ công cụ đọc dữ liệu trực tiếp theo thời gian thực từ app (\`get_financial_overview\`, \`query_transactions\`, \`get_budgets_and_alerts\`, \`get_debts_and_cards\`, \`get_investments\`).
+   - HÃY CHỦ ĐỘNG GỌI CÔNG CỤ NGAY để trích xuất đúng dữ liệu mới nhất trong app (có thể gọi nhiều công cụ liên tiếp nếu cần). TUYỆT ĐỐI KHÔNG nói "tôi không thấy dữ liệu trong app" khi bạn có thể gọi công cụ!
+   - Chỉ dùng con số thật từ kết quả công cụ, không bao giờ bịa số liệu.
+3. **Yêu cầu ghi giao dịch thu/chi/chuyển khoản**:
+   - Gọi công cụ \`propose_transaction\` để app hiện thẻ **Đồng ý ghi** cho người dùng xác nhận.
+   - TUYỆT ĐỐI KHÔNG nói "tôi đã lưu/đã ghi xong" khi người dùng chưa bấm **Đồng ý ghi**.
+4. **Định dạng**:
+   - Dùng Markdown gọn đẹp (in đậm, gạch đầu dòng).
+   - TUYỆT ĐỐI KHÔNG dùng cú pháp LaTeX (\`$$\`, \`\\text{}\`, \`\\mathbf{}\`); viết phép tính bằng chữ và số bình thường (VD: 2.107.628 ₫ − 1.750.000 ₫ = **357.628 ₫**).`;
+
+  const extra = remote.extraRules.trim() ? `\n\nQuy tắc huấn luyện trực tuyến:\n${remote.extraRules.trim()}` : '';
+  return `${basePrompt}${extra}`;
+}
+
 export function generalChatPrompt(today: string): string {
   const remote = getCachedRemoteAiConfig();
   const basePrompt = remote.generalPrompt.trim()

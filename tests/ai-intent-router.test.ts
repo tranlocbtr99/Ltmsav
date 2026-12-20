@@ -199,3 +199,75 @@ test('app data follow-ups stay in personal_finance and cleanLatexMath strips raw
   const raw = '$$\\text{2.107.628 đ} - \\text{1.750.000 đ} = \\mathbf{357.628\\ đ}$$';
   assert.equal(cleanLatexMath(raw), '2.107.628 đ - 1.750.000 đ = **357.628 đ**');
 });
+
+test('agentic Gemini tool loop extracts live transactions on demand without sending data upfront', async t => {
+  const original = globalThis.fetch;
+  t.after(() => { globalThis.fetch = original; });
+
+  const calls: any[] = [];
+  globalThis.fetch = async (_url, init) => {
+    const body = JSON.parse(String(init?.body || '{}'));
+    calls.push(body);
+    if (calls.length === 1) {
+      // Round 1: Gemini asks to call query_transactions
+      return new Response(
+        JSON.stringify({
+          candidates: [
+            {
+              content: {
+                role: 'model',
+                parts: [{ functionCall: { name: 'query_transactions', args: { categoryName: 'Ăn uống' } } }],
+              },
+            },
+          ],
+        }),
+        { status: 200 }
+      );
+    }
+    // Round 2: Gemini receives functionResponse and produces final answer
+    return new Response(
+      JSON.stringify({
+        candidates: [
+          {
+            content: {
+              role: 'model',
+              parts: [{ text: 'Bạn đã chi **120.000 ₫** cho Ăn uống.' }],
+            },
+          },
+        ],
+      }),
+      { status: 200 }
+    );
+  };
+
+  const res = await processAiMessage(
+    'Hôm qua ăn gì hết bao nhiêu?',
+    accounts,
+    categories,
+    { geminiApiKey: 'test-key' } as any,
+    {
+      transactions: [
+        {
+          id: 'tx1',
+          type: 'expense',
+          amount: 120000,
+          accountId: 'cash',
+          categoryId: 'food',
+          date: '2026-12-19',
+          description: 'Bún bò Huế',
+          createdAt: '2026-12-19T12:00:00Z',
+        },
+      ],
+    }
+  );
+
+  assert.equal(calls.length, 2);
+  // Round 1 had NO financial data leaked upfront, only tool declarations!
+  assert.equal(JSON.stringify(calls[0]).includes('Bún bò Huế'), false);
+  assert.ok(Array.isArray(calls[0].tools) && calls[0].tools.length > 0);
+  // Round 2 sent the live tool execution result back to Gemini!
+  assert.equal(JSON.stringify(calls[1]).includes('Bún bò Huế'), true);
+  assert.equal(res.usedFinancialContext, true);
+  assert.equal(res.mode, 'personal_finance');
+  assert.match(res.answer || '', /120\.000/);
+});
