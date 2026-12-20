@@ -10,8 +10,34 @@ interface MarkdownTextProps {
  * (never uses dangerouslySetInnerHTML). Supports headings, bold, italic,
  * inline code, fenced code blocks, unordered lists, and ordered lists.
  */
+/**
+ * Gracefully strips raw LaTeX math notation (e.g. `$$\text{2.107.628 đ} - \text{1.750.000 đ} = \mathbf{357.628\ đ}$$`)
+ * into clean, readable plain/Markdown text so formulas never show raw backslashes.
+ */
+export function cleanLatexMath(input: string): string {
+  return (input || '')
+    .replace(/\$\$([\s\S]*?)\$\$/g, (_m, inner: string) => formatMathInner(inner))
+    .replace(/(^|[^\\$])\$([^\n$]{1,180}?)\$/g, (_m, pre: string, inner: string) => `${pre}${formatMathInner(inner)}`);
+}
+
+function formatMathInner(inner: string): string {
+  return inner
+    .replace(/\\mathbf\{([^}]*)\}/g, '**$1**')
+    .replace(/\\textbf\{([^}]*)\}/g, '**$1**')
+    .replace(/\\text\{([^}]*)\}/g, '$1')
+    .replace(/\\mathrm\{([^}]*)\}/g, '$1')
+    .replace(/\\times/g, '×')
+    .replace(/\\div/g, '÷')
+    .replace(/\\approx/g, '≈')
+    .replace(/\\le/g, '≤')
+    .replace(/\\ge/g, '≥')
+    .replace(/\\ /g, ' ')
+    .replace(/\s+/g, ' ')
+    .trim();
+}
+
 export const MarkdownText: React.FC<MarkdownTextProps> = ({ text, className = '' }) => {
-  const blocks = parseBlocks(text || '');
+  const blocks = parseBlocks(cleanLatexMath(text || ''));
 
   return (
     <div className={`space-y-2 leading-relaxed ${className}`}>

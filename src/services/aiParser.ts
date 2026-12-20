@@ -37,6 +37,7 @@ export interface AiAdditionalContext {
   investments?: InvestmentHolding[];
   recurringRules?: RecurringRule[];
   history?: AiChatTurn[];
+  previousUsedFinancialContext?: boolean;
 }
 
 async function requestJson(
@@ -154,7 +155,7 @@ export async function processAiMessage(
   const key = settings?.geminiApiKey?.trim() || '';
 
   // Determine the 3-way intent mode BEFORE touching any personal financial data.
-  const mode = classifyAiIntent(message, names);
+  const mode = classifyAiIntent(message, names, Boolean(additionalContext?.previousUsedFinancialContext));
 
   // Offline / no-provider safety boundary for queries and non-posting prompts.
   if (!key && !hasCloudProxy && (nonPostingReason(message) || isAiQuery(message))) {

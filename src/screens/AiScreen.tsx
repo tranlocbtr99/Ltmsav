@@ -241,6 +241,9 @@ export const AiScreen: React.FC<AiScreenProps> = ({
         text: m.text,
       }));
 
+    const lastAssistant = [...messages].reverse().find(m => m.role === 'assistant' && m.id !== 'welcome');
+    const previousUsedFinancialContext = Boolean(lastAssistant?.usedFinancialContext);
+
     const userMsg: AiMessage = { id: `u_${Date.now()}`, role: 'user', text };
     setMessages(prev => [...prev, userMsg]);
     setBusy(true);
@@ -253,6 +256,7 @@ export const AiScreen: React.FC<AiScreenProps> = ({
         investments,
         recurringRules,
         history,
+        previousUsedFinancialContext,
       });
       const replyText = res.answer || res.clarification_question || res.analysis || 'Đã xử lý yêu cầu của bạn.';
       setMessages(prev => [
@@ -476,7 +480,7 @@ export const AiScreen: React.FC<AiScreenProps> = ({
               e.preventDefault();
               void sendMessage();
             }}
-            className="flex items-center gap-2 pt-1"
+            className="flex items-center gap-2 pt-1 pb-6"
           >
             <input
               value={input}

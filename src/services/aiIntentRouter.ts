@@ -18,13 +18,19 @@ const PERSONAL_OWNER_PATTERN =
  * Personal finance nouns/metrics.
  */
 const PERSONAL_FINANCE_TERM_PATTERN =
-  /\b(so du|con bao nhieu|con lai bao nhieu|da chi|chi bao nhieu|tieu bao nhieu|chi gi|mua gi|chi tieu|da thu|thu bao nhieu|thu nhap|tong tien|tong tai san|tai san rong|tai san|no ngan|no cua|dang no|khoan no|no bao nhieu|cho vay|ai no|ngan sach|han muc|the tin dung|sap den han|dao han|vi cua|tai khoan|tiet kiem|danh muc dau tu|co phieu|trai phieu|vang cua|danh muc|bao cao chi tieu|thong ke chi tieu|dong tien|thang du|co nen mua|du tien mua|kha nang mua|tinh hinh tai chinh|suc khoe tai chinh|canh bao chi tieu|ke hoach tra no|tra no)\b/;
+  /\b(so du|con bao nhieu|con lai bao nhieu|da chi|chi bao nhieu|tieu bao nhieu|chi gi|mua gi|chi tieu|da thu|thu bao nhieu|thu nhap|tong tien|tong tai san|tai san rong|tai san|no ngan|no cua|dang no|khoan no|no bao nhieu|cho vay|ai no|ngan sach|han muc|the tin dung|sap den han|dao han|vi cua|tai khoan|tiet kiem|danh muc dau tu|co phieu|trai phieu|vang cua|danh muc|bao cao chi tieu|thong ke chi tieu|dong tien|thang du|co nen mua|du tien mua|kha nang mua|tinh hinh tai chinh|suc khoe tai chinh|canh bao chi tieu|ke hoach tra no|tra no|so lieu|du lieu|trong app|doi chieu|khop so|sai so|lech so|tinh lai)\b/;
 
 /**
  * Strong standalone phrases that unambiguously query personal finance data.
  */
 const EXPLICIT_PERSONAL_QUERY_PATTERN =
-  /\b(tinh hinh tai chinh|suc khoe tai chinh|canh bao chi tieu|bao cao chi tieu|thong ke chi tieu|tong tai san|tai san rong|so du|ngan sach|han muc the|the tin dung|vuot ngan sach|so sanh chi tieu|chi tieu thang|thu nhap thang|da chi bao nhieu|chi bao nhieu|tieu bao nhieu|da thu bao nhieu|thu bao nhieu|toi con bao nhieu|minh con bao nhieu|ke hoach tra no|co nen mua)\b/;
+  /\b(tinh hinh tai chinh|suc khoe tai chinh|canh bao chi tieu|bao cao chi tieu|thong ke chi tieu|tong tai san|tai san rong|so du|ngan sach|han muc the|the tin dung|vuot ngan sach|so sanh chi tieu|chi tieu thang|thu nhap thang|da chi bao nhieu|chi bao nhieu|tieu bao nhieu|da thu bao nhieu|thu bao nhieu|toi con bao nhieu|minh con bao nhieu|ke hoach tra no|co nen mua|so lieu trong app|du lieu trong app|trong app kia|kiem tra lai|xem lai so lieu|xem lai vi|xem lai tai khoan)\b/;
+
+/**
+ * Short conversational follow-ups that stay in personal_finance when the previous turn used financial context.
+ */
+const FINANCE_FOLLOWUP_PATTERN =
+  /\b(trong app|so lieu|du lieu|hien tai|xem lai|kiem tra|tinh lai|con vi|vi kia|con lai|thang truoc|thang nay|chi tiet|cu the|vi sao|tai sao|sai roi|nham roi|khong dung|khop|lech)\b/;
 
 /**
  * Verbs/nouns that suggest a quick transaction posting command.
@@ -47,7 +53,8 @@ const QUESTION_OR_HYPOTHETICAL_PATTERN =
  */
 export function classifyAiIntent(
   message: string,
-  accountNames: string[] = []
+  accountNames: string[] = [],
+  previousUsedFinancialContext = false
 ): AiIntentMode {
   const raw = (message || '').trim();
   if (!raw) return 'general_chat';
@@ -98,8 +105,13 @@ export function classifyAiIntent(
     return 'personal_finance';
   }
 
-  // 3. Personal finance query: either explicit standalone phrase OR owner + finance term
-  if (hasExplicitPersonalQuery || (hasOwner && hasFinanceTerm)) {
+  // 3. Personal finance query: explicit standalone phrase, owner + finance term,
+  //    or follow-up referencing app numbers right after a personal finance turn.
+  if (
+    hasExplicitPersonalQuery ||
+    (hasOwner && hasFinanceTerm) ||
+    (previousUsedFinancialContext && FINANCE_FOLLOWUP_PATTERN.test(s))
+  ) {
     return 'personal_finance';
   }
 

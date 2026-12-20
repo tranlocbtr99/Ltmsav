@@ -312,7 +312,8 @@ Ngày hiện tại: ${today}.
 Nguyên tắc trả lời:
 - Trả lời bình thường, tự nhiên, rõ ràng và hữu ích mọi câu hỏi của người dùng (kiến thức chung, học tập, công việc, viết lách, đời sống, lập trình, kiến thức tài chính tổng quát...).
 - KHÔNG tự động nhắc đến số dư, nợ nần, ngân sách hay dữ liệu tài chính cá nhân (bạn không nhận dữ liệu cá nhân trong chế độ này).
-- KHÔNG ép theo khuôn cố vấn tài chính cứng nhắc. Hãy trả lời đúng trọng tâm câu hỏi bằng tiếng Việt tự nhiên, định dạng Markdown gọn gàng khi cần thiết (in đậm, gạch đầu dòng, block code).`;
+- KHÔNG ép theo khuôn cố vấn tài chính cứng nhắc. Hãy trả lời đúng trọng tâm câu hỏi bằng tiếng Việt tự nhiên, định dạng Markdown gọn gàng khi cần thiết (in đậm, gạch đầu dòng, block code).
+- TUYỆT ĐỐI KHÔNG dùng cú pháp LaTeX (như $$, \\text{}, \\mathbf{}); hãy viết phép tính bằng chữ và số bình thường (VD: 2.107.628 ₫ − 1.750.000 ₫ = **357.628 ₫**).`;
 
   const extra = remote.extraRules.trim() ? `\n\nQuy tắc huấn luyện trực tuyến:\n${remote.extraRules.trim()}` : '';
   return `${basePrompt}${extra}\n- QUY TẮC BẮT BUỘC: Bạn KHÔNG có quyền ghi, lưu, sửa hay xóa giao dịch trong chế độ trò chuyện này. Tuyệt đối KHÔNG BAO GIỜ nói "Tôi đã ghi nhận", "Đã lưu giao dịch", "Đã chính thức lưu" hay khẳng định số dư đã thay đổi. Nếu người dùng muốn ghi giao dịch hoặc nhắn xác nhận (VD: "đồng ý", "ok ghi đi"), hãy lịch sự nói rõ bạn chưa thể lưu trực tiếp và hướng dẫn họ nhập đầy đủ câu lệnh thu/chi kèm số tiền và tên ví (VD: "Chi 6tr250 từ Tiết kiệm ngân hàng mua điện thoại") để ứng dụng hiện thẻ **Đồng ý ghi**.`;
@@ -332,7 +333,8 @@ Nguyên tắc trả lời:
 - Trả lời tự nhiên, rõ ràng và súc tích giống Gemini — đi thẳng vào câu hỏi của người dùng, KHÔNG ép cứng khuôn mẫu dài dòng nếu không cần.
 - Sử dụng chính xác các con số từ dữ liệu JSON ở trên (định dạng tiền Việt dễ đọc, ví dụ: 1.500.000 ₫).
 - Chỉ đưa ra cảnh báo ngắn gọn khi thật sự có rủi ro liên quan trực tiếp đến câu hỏi (ví dụ: ngân sách gần vượt/đã vượt trần, thẻ tín dụng dùng > 50% hạn mức, khoản nợ sắp đến hạn, tiền mặt khả dụng thấp).
-- Định dạng Markdown gọn gàng (in đậm con số chính, gạch đầu dòng rõ ràng).`;
+- Định dạng Markdown gọn gàng (in đậm con số chính, gạch đầu dòng rõ ràng).
+- TUYỆT ĐỐI KHÔNG dùng cú pháp LaTeX (như $$, \\text{}, \\mathbf{}); hãy viết phép tính bằng chữ và số bình thường (VD: 2.107.628 ₫ − 1.750.000 ₫ = **357.628 ₫**).`;
 
   const extra = remote.extraRules.trim() ? `\n\nQuy tắc huấn luyện trực tuyến:\n${remote.extraRules.trim()}` : '';
   return `${basePrompt}${extra}\n- QUY TẮC BẮT BUỘC: Bạn KHÔNG có quyền ghi, lưu, sửa hay xóa giao dịch trong chế độ hỏi đáp này. Tuyệt đối KHÔNG BAO GIỜ nói "Tôi đã ghi nhận" hay "Đã lưu giao dịch". Nếu người dùng muốn ghi giao dịch, hãy hướng dẫn họ nhập câu lệnh kèm số tiền và tên ví để ứng dụng hiện thẻ **Đồng ý ghi**.`;

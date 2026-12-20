@@ -3,6 +3,7 @@ import assert from 'node:assert/strict';
 import { classifyAiIntent } from '../src/services/aiIntentRouter';
 import { processAiMessage, parseVietnameseFinancialCommand } from '../src/services/aiParser';
 import { buildDraftFeedbackMessage } from '../src/services/aiFinancial';
+import { cleanLatexMath } from '../src/ui/MarkdownText';
 
 const accounts = [
   { id: 'vcb', name: 'Vietcombank', type: 'bank' as const, balance: 12345678, currency: 'VND', iconName: 'Landmark', color: '#000' },
@@ -187,4 +188,14 @@ test('buildDraftFeedbackMessage warns on large expenses and congratulates on inc
   assert.match(inc.text, /Chúc mừng/);
   assert.match(inc.text, /17\.000\.000/);
   assert.match(inc.text, /Đồng ý ghi/);
+});
+
+test('app data follow-ups stay in personal_finance and cleanLatexMath strips raw LaTeX', () => {
+  const realNames = ['Tiết kiệm ngân hàng', 'Ngân hàng', 'Tiền mặt'];
+  assert.equal(classifyAiIntent('Hiện tại số liệu trong app kìa', realNames, false), 'personal_finance');
+  assert.equal(classifyAiIntent('Xem lại đi sai rồi', realNames, true), 'personal_finance');
+  assert.equal(classifyAiIntent('Xin chào bạn', realNames, true), 'general_chat');
+
+  const raw = '$$\\text{2.107.628 đ} - \\text{1.750.000 đ} = \\mathbf{357.628\\ đ}$$';
+  assert.equal(cleanLatexMath(raw), '2.107.628 đ - 1.750.000 đ = **357.628 đ**');
 });
