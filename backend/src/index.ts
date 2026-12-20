@@ -451,6 +451,57 @@ export default {
           ]);
           return json({ ok: true });
         }
+
+        const resetPwMatch = /^\/api\/admin\/users\/(\d+)\/reset-password$/.exec(path);
+        if (req.method === 'POST' && resetPwMatch) {
+          const uid = Number(resetPwMatch[1]);
+          const b = (await req.json()) as { newPassword?: string };
+          if (!b.newPassword || b.newPassword.length < 6) return json({ error: 'Mật khẩu mới tối thiểu 6 ký tự.' }, 400);
+          const newSalt = randomHex(16);
+          const newHash = await hashSecret(b.newPassword, newSalt);
+          await env.DB.batch([
+            env.DB.prepare('UPDATE users SET password_hash = ?, salt = ?, failed_login_count = 0, locked_until = NULL WHERE id = ?').bind(newHash, newSalt, uid),
+            env.DB.prepare('DELETE FROM sessions WHERE user_id = ?').bind(uid),
+            env.DB.prepare('INSERT INTO admin_audit_logs (action, target_user_id, details) VALUES (?, ?, ?)').bind('RESET_PASSWORD', uid, 'admin'),
+          ]);
+          return json({ ok: true });
+        }
+
+        if (req.method === 'DELETE' && userMatch) {
+          const uid = Number(userMatch[1]);
+          await env.DB.batch([
+            env.DB.prepare('DELETE FROM sessions WHERE user_id = ?').bind(uid),
+            env.DB.prepare('DELETE FROM user_backups WHERE user_id = ?').bind(uid),
+            env.DB.prepare('DELETE FROM users WHERE id = ?').bind(uid),
+            env.DB.prepare('INSERT INTO admin_audit_logs (action, target_user_id, details) VALUES (?, ?, ?)').bind('DELETE_USER', uid, 'admin'),
+          ]);
+          return json({ ok: true });
+        }
+
+        if (req.method === 'GET' && path === '/api/admin/config') {
+          const rows = await env.DB.prepare('SELECT key, value FROM app_config').all<{ key: string; value: string }>();
+          const config: Record<string, string> = {};
+          for (const r of rows.results || []) config[r.key] = r.value;
+          return json({ config });
+        }
+
+        if (req.method === 'PUT' && path === '/api/admin/config') {
+          const b = (await req.json()) as Record<string, string>;
+          const allowed = ['latest_version', 'maintenance_mode', 'gold_api_url', 'notice'];
+          const stmts = allowed
+            .filter(k => typeof b[k] === 'string')
+            .map(k => env.DB.prepare('INSERT INTO app_config (key, value) VALUES (?, ?) ON CONFLICT(key) DO UPDATE SET value = excluded.value').bind(k, b[k]));
+          if (stmts.length > 0) {
+            stmts.push(env.DB.prepare('INSERT INTO admin_audit_logs (action, target_user_id, details) VALUES (?, NULL, ?)').bind('UPDATE_CONFIG', Object.keys(b).join(',')));
+            await env.DB.batch(stmts);
+          }
+          return json({ ok: true });
+        }
+
+        if (req.method === 'GET' && path === '/api/admin/audit-logs') {
+          const rows = await env.DB.prepare('SELECT id, action, target_user_id, details, created_at FROM admin_audit_logs ORDER BY id DESC LIMIT 100').all();
+          return json({ logs: rows.results || [] });
+        }
       }
 
       return json({ error: 'Không tìm thấy endpoint.' }, 404);
