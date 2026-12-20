@@ -238,6 +238,16 @@ export const ADMIN_PORTAL_HTML = `<!doctype html>
           <label class="field" style="flex:1;min-width:220px">API Giá vàng<input id="cfgGold" placeholder="https://www.vang.today/api/prices"/></label>
         </div>
         <label class="field" style="margin-top:10px">Thông báo chung (Notice Banner)<input id="cfgNotice" placeholder="Để trống nếu tắt..."/></label>
+
+        <div style="font-weight:700;font-size:15px;margin:18px 0 10px;padding-top:14px;border-top:1px solid var(--sep)">Huấn luyện AI trực tuyến (Không cần cập nhật app)</div>
+        <div class="row">
+          <label class="field">Ngưỡng cảnh báo chi lớn (VND)<input id="cfgAiThreshold" type="number" placeholder="1000000" style="width:180px"/></label>
+          <label class="field">Ngưỡng cảnh báo % số dư ví<input id="cfgAiDrain" type="number" placeholder="30" style="width:160px"/></label>
+        </div>
+        <label class="field" style="margin-top:10px">Quy tắc huấn luyện AI bổ sung (áp dụng tức thì cho mọi chế độ)<textarea id="cfgAiRules" rows="4" placeholder="VD: Luôn xưng hô thân thiện 'mình - bạn'. Không gợi ý vay nóng..." style="width:100%;padding:9px 12px;border:1px solid var(--sep);border-radius:10px;background:#fff;font-size:13px;font-family:inherit;resize:vertical"></textarea></label>
+        <label class="field" style="margin-top:10px">Prompt tùy chỉnh — Chat thường (để trống = mặc định)<textarea id="cfgAiGeneral" rows="3" placeholder="Để trống để dùng prompt mặc định chuẩn Gemini..." style="width:100%;padding:9px 12px;border:1px solid var(--sep);border-radius:10px;background:#fff;font-size:13px;font-family:inherit;resize:vertical"></textarea></label>
+        <label class="field" style="margin-top:10px">Prompt tùy chỉnh — Tài chính cá nhân (để trống = mặc định)<textarea id="cfgAiPersonal" rows="3" placeholder="Để trống để dùng prompt mặc định..." style="width:100%;padding:9px 12px;border:1px solid var(--sep);border-radius:10px;background:#fff;font-size:13px;font-family:inherit;resize:vertical"></textarea></label>
+
         <div class="row" style="margin-top:12px;justify-content:flex-end">
           <button class="btn" onclick="saveConfig()">Lưu cấu hình</button>
         </div>
@@ -299,6 +309,11 @@ async function loadAll(){
     $('cfgMaint').value=c.config.maintenance_mode||'false';
     $('cfgGold').value=c.config.gold_api_url||'';
     $('cfgNotice').value=c.config.notice||'';
+    $('cfgAiThreshold').value=c.config.ai_expense_warning_threshold||'1000000';
+    $('cfgAiDrain').value=c.config.ai_wallet_drain_percent||'30';
+    $('cfgAiRules').value=c.config.ai_extra_rules||'';
+    $('cfgAiGeneral').value=c.config.ai_prompt_general||'';
+    $('cfgAiPersonal').value=c.config.ai_prompt_personal||'';
     $('logsTbl').innerHTML=(l.logs||[]).length?(l.logs||[]).map(x=>'<tr><td style="color:var(--dim)">'+esc(x.created_at)+'</td><td><span class="pill">'+esc(x.action)+'</span></td><td>'+(x.target_user_id||'—')+'</td><td>'+esc(x.details||'')+'</td></tr>').join(''):'<tr><td colspan="4" style="text-align:center;color:var(--dim);padding:16px">Chưa có nhật ký.</td></tr>';
   }catch(e){$('dotStatus').classList.remove('on');$('txtStatus').textContent='Lỗi kết nối';toast(e.message);}
 }
@@ -307,8 +322,19 @@ async function resetPass(id,name){const p=prompt('Mật khẩu mới cho @'+name
 async function delBackup(id){if(!confirm('Xóa backup của user #'+id+'?'))return;await api('/api/admin/users/'+id+'/backup',{method:'DELETE'});toast('Đã xóa backup');loadAll();}
 async function delUser(id,name){if(!confirm('Xóa vĩnh viễn tài khoản @'+name+' và toàn bộ dữ liệu Cloud?'))return;await api('/api/admin/users/'+id,{method:'DELETE'});toast('Đã xóa tài khoản');loadAll();}
 async function saveConfig(){
-  await api('/api/admin/config',{method:'PUT',body:JSON.stringify({latest_version:$('cfgVersion').value.trim(),maintenance_mode:$('cfgMaint').value,gold_api_url:$('cfgGold').value.trim(),notice:$('cfgNotice').value.trim()})});
-  toast('Đã lưu cấu hình trực tuyến');loadAll();
+  await api('/api/admin/config',{method:'PUT',body:JSON.stringify({
+    latest_version:$('cfgVersion').value.trim(),
+    maintenance_mode:$('cfgMaint').value,
+    gold_api_url:$('cfgGold').value.trim(),
+    notice:$('cfgNotice').value.trim(),
+    ai_expense_warning_threshold:String($('cfgAiThreshold').value||'1000000'),
+    ai_wallet_drain_percent:String($('cfgAiDrain').value||'30'),
+    ai_extra_rules:$('cfgAiRules').value.trim(),
+    ai_prompt_general:$('cfgAiGeneral').value.trim(),
+    ai_prompt_personal:$('cfgAiPersonal').value.trim(),
+    ai_config_version:String(Date.now())
+  })});
+  toast('Đã lưu cấu hình & huấn luyện AI trực tuyến');loadAll();
 }
 $('adminKey').value=getKey();
 if(getKey())loadAll();

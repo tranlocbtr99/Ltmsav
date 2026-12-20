@@ -2,6 +2,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { classifyAiIntent } from '../src/services/aiIntentRouter';
 import { processAiMessage, parseVietnameseFinancialCommand } from '../src/services/aiParser';
+import { buildDraftFeedbackMessage } from '../src/services/aiFinancial';
 
 const accounts = [
   { id: 'vcb', name: 'Vietcombank', type: 'bank' as const, balance: 12345678, currency: 'VND', iconName: 'Landmark', color: '#000' },
@@ -145,4 +146,31 @@ test('overlapping account names resolve to exact or longest wallet match', () =>
   assert.equal(r4.commands?.[0].amount, 6250000);
   assert.equal(r4.commands?.[0].account, 'Tiết kiệm ngân hàng');
   assert.equal(r4.clarification_question, null);
+});
+
+test('buildDraftFeedbackMessage warns on large expenses and congratulates on income', () => {
+  const richAccounts = [
+    { id: 'sav', name: 'Tiết kiệm ngân hàng', type: 'savings' as const, balance: 8000000, currency: 'VND', iconName: 'PiggyBank', color: '#000' },
+    { id: 'mb', name: 'MB bank', type: 'bank' as const, balance: 2000000, currency: 'VND', iconName: 'Landmark', color: '#000' },
+  ];
+  const exp = buildDraftFeedbackMessage(
+    { kind: 'expense', amount: 6250000, currency: 'VND', account: 'Tiết kiệm ngân hàng', account_id: 'sav', category: 'Mua sắm', date: '2026-12-20', description: 'Mua điện thoại' },
+    richAccounts,
+    categories
+  );
+  assert.equal(exp.isWarning, true);
+  assert.equal(exp.isIncome, false);
+  assert.match(exp.text, /78%/);
+  assert.match(exp.text, /Đồng ý ghi/);
+
+  const inc = buildDraftFeedbackMessage(
+    { kind: 'income', amount: 15000000, currency: 'VND', account: 'MB bank', account_id: 'mb', category: 'Lương', date: '2026-12-20', description: 'Lương tháng 12' },
+    richAccounts,
+    categories
+  );
+  assert.equal(inc.isWarning, false);
+  assert.equal(inc.isIncome, true);
+  assert.match(inc.text, /Chúc mừng/);
+  assert.match(inc.text, /17\.000\.000/);
+  assert.match(inc.text, /Đồng ý ghi/);
 });

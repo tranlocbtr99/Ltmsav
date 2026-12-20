@@ -1,5 +1,6 @@
 import type { Account, Category, AiChatResponse, AiParsedCommand, Transaction } from '../types';
 import { categoryTypeFor } from './categoryCatalog';
+import { getCachedRemoteAiConfig } from './aiRemoteConfig';
 export const fold = (s: string) => s.normalize('NFD').replace(/[\u0300-\u036f]/g, '').replace(/[đĐ]/g, 'd').toLowerCase().replace(/\s+/g, ' ').trim();
 const escapePattern = (s: string) => s.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
 const has = (s: string, phrase: string) => new RegExp('(?<![a-z0-9_])' + escapePattern(phrase) + '(?![a-z0-9_])').test(s);
@@ -296,18 +297,26 @@ export function resolveAiDraft(c: AiParsedCommand, accounts: Account[], categori
     return { type: c.kind, amount: c.amount, accountId: account.id, targetAccountId: c.kind === 'transfer' ? target?.id : undefined, categoryId: c.kind === 'transfer' ? '' : category!.id, date: c.date, description: c.description?.trim() || 'Giao dịch AI', note: c.note || undefined, person: c.kind === 'lend' || c.kind === 'debt_repay' ? c.person || undefined : undefined };
 }
 export function generalChatPrompt(today: string): string {
-  return `Bạn là trợ lý AI thông minh, thân thiện và tự nhiên trong ứng dụng LTMsav (trò chuyện giống Gemini).
+  const remote = getCachedRemoteAiConfig();
+  const basePrompt = remote.generalPrompt.trim()
+    ? `${remote.generalPrompt.trim()}\nNgày hiện tại: ${today}.`
+    : `Bạn là trợ lý AI thông minh, thân thiện và tự nhiên trong ứng dụng LTMsav (trò chuyện giống Gemini).
 Ngày hiện tại: ${today}.
 
 Nguyên tắc trả lời:
 - Trả lời bình thường, tự nhiên, rõ ràng và hữu ích mọi câu hỏi của người dùng (kiến thức chung, học tập, công việc, viết lách, đời sống, lập trình, kiến thức tài chính tổng quát...).
 - KHÔNG tự động nhắc đến số dư, nợ nần, ngân sách hay dữ liệu tài chính cá nhân (bạn không nhận dữ liệu cá nhân trong chế độ này).
-- KHÔNG ép theo khuôn cố vấn tài chính cứng nhắc. Hãy trả lời đúng trọng tâm câu hỏi bằng tiếng Việt tự nhiên, định dạng Markdown gọn gàng khi cần thiết (in đậm, gạch đầu dòng, block code).
-- QUY TẮC BẮT BUỘC: Bạn KHÔNG có quyền ghi, lưu, sửa hay xóa giao dịch trong chế độ trò chuyện này. Tuyệt đối KHÔNG BAO GIỜ nói "Tôi đã ghi nhận", "Đã lưu giao dịch", "Đã chính thức lưu" hay khẳng định số dư đã thay đổi. Nếu người dùng muốn ghi giao dịch hoặc nhắn xác nhận (VD: "đồng ý", "ok ghi đi"), hãy lịch sự nói rõ bạn chưa thể lưu trực tiếp và hướng dẫn họ nhập đầy đủ câu lệnh thu/chi kèm số tiền và tên ví (VD: "Chi 6tr250 từ Tiết kiệm ngân hàng mua điện thoại") để ứng dụng hiện thẻ **Xác nhận ghi**.`;
+- KHÔNG ép theo khuôn cố vấn tài chính cứng nhắc. Hãy trả lời đúng trọng tâm câu hỏi bằng tiếng Việt tự nhiên, định dạng Markdown gọn gàng khi cần thiết (in đậm, gạch đầu dòng, block code).`;
+
+  const extra = remote.extraRules.trim() ? `\n\nQuy tắc huấn luyện trực tuyến:\n${remote.extraRules.trim()}` : '';
+  return `${basePrompt}${extra}\n- QUY TẮC BẮT BUỘC: Bạn KHÔNG có quyền ghi, lưu, sửa hay xóa giao dịch trong chế độ trò chuyện này. Tuyệt đối KHÔNG BAO GIỜ nói "Tôi đã ghi nhận", "Đã lưu giao dịch", "Đã chính thức lưu" hay khẳng định số dư đã thay đổi. Nếu người dùng muốn ghi giao dịch hoặc nhắn xác nhận (VD: "đồng ý", "ok ghi đi"), hãy lịch sự nói rõ bạn chưa thể lưu trực tiếp và hướng dẫn họ nhập đầy đủ câu lệnh thu/chi kèm số tiền và tên ví (VD: "Chi 6tr250 từ Tiết kiệm ngân hàng mua điện thoại") để ứng dụng hiện thẻ **Đồng ý ghi**.`;
 }
 
 export function personalFinancePrompt(today: string, snapshotJson: string): string {
-  return `Bạn là trợ lý AI thông minh trong ứng dụng LTMsav. Người dùng đang hỏi về tài chính cá nhân của chính họ.
+  const remote = getCachedRemoteAiConfig();
+  const basePrompt = remote.personalPrompt.trim()
+    ? `${remote.personalPrompt.trim()}\nNgày hiện tại: ${today}.\n\nDữ liệu tài chính thực tế (JSON — nguồn sự thật duy nhất):\n${snapshotJson}`
+    : `Bạn là trợ lý AI thông minh trong ứng dụng LTMsav. Người dùng đang hỏi về tài chính cá nhân của chính họ.
 Ngày hiện tại: ${today}.
 
 Dữ liệu tài chính thực tế (JSON — nguồn sự thật duy nhất, tuyệt đối không bịa số liệu):
@@ -317,8 +326,10 @@ Nguyên tắc trả lời:
 - Trả lời tự nhiên, rõ ràng và súc tích giống Gemini — đi thẳng vào câu hỏi của người dùng, KHÔNG ép cứng khuôn mẫu dài dòng nếu không cần.
 - Sử dụng chính xác các con số từ dữ liệu JSON ở trên (định dạng tiền Việt dễ đọc, ví dụ: 1.500.000 ₫).
 - Chỉ đưa ra cảnh báo ngắn gọn khi thật sự có rủi ro liên quan trực tiếp đến câu hỏi (ví dụ: ngân sách gần vượt/đã vượt trần, thẻ tín dụng dùng > 50% hạn mức, khoản nợ sắp đến hạn, tiền mặt khả dụng thấp).
-- Định dạng Markdown gọn gàng (in đậm con số chính, gạch đầu dòng rõ ràng).
-- QUY TẮC BẮT BUỘC: Bạn KHÔNG có quyền ghi, lưu, sửa hay xóa giao dịch trong chế độ hỏi đáp này. Tuyệt đối KHÔNG BAO GIỜ nói "Tôi đã ghi nhận" hay "Đã lưu giao dịch". Nếu người dùng muốn ghi giao dịch, hãy hướng dẫn họ nhập câu lệnh kèm số tiền và tên ví để ứng dụng hiện thẻ **Xác nhận ghi**.`;
+- Định dạng Markdown gọn gàng (in đậm con số chính, gạch đầu dòng rõ ràng).`;
+
+  const extra = remote.extraRules.trim() ? `\n\nQuy tắc huấn luyện trực tuyến:\n${remote.extraRules.trim()}` : '';
+  return `${basePrompt}${extra}\n- QUY TẮC BẮT BUỘC: Bạn KHÔNG có quyền ghi, lưu, sửa hay xóa giao dịch trong chế độ hỏi đáp này. Tuyệt đối KHÔNG BAO GIỜ nói "Tôi đã ghi nhận" hay "Đã lưu giao dịch". Nếu người dùng muốn ghi giao dịch, hãy hướng dẫn họ nhập câu lệnh kèm số tiền và tên ví để ứng dụng hiện thẻ **Đồng ý ghi**.`;
 }
 
 export function transactionExtractionPrompt(accounts: Named[], categories: Named[], today: string): string {
@@ -330,6 +341,128 @@ export function aiPrompt(accounts: Named[], categories: Named[], today: string, 
       return personalFinancePrompt(today, financialSummary);
     }
     return transactionExtractionPrompt(accounts, categories, today);
+}
+
+/**
+ * Generates an accurate, real-data confirmation prompt for a draft transaction command:
+ * - Warns clearly when an expense is large, drains >= 30% of the wallet, exceeds balance, or exceeds budget.
+ * - Congratulates when recording income and shows the projected balance.
+ * - Never claims the transaction is already saved.
+ */
+export function buildDraftFeedbackMessage(
+  cmd: AiParsedCommand,
+  accounts: Account[],
+  categories: Category[],
+  budgets: { categoryId: string; monthlyLimit: number }[] = [],
+  transactions: Transaction[] = [],
+  now = new Date()
+): { text: string; isWarning: boolean; isIncome: boolean } {
+  const fmt = (n: number) => `${Math.round(n).toLocaleString('vi-VN')} ₫`;
+  const acc =
+    accounts.find(a => a.id === cmd.account_id) ||
+    accounts.find(a => fold(a.name) === fold(cmd.account || ''));
+  const target =
+    cmd.kind === 'transfer'
+      ? accounts.find(a => a.id === cmd.account_to_id) ||
+        accounts.find(a => fold(a.name) === fold(cmd.account_to || ''))
+      : undefined;
+  const cat =
+    categories.find(c => c.id === cmd.category_id) ||
+    categories.find(c => fold(c.name) === fold(cmd.category || ''));
+
+  if (!cmd.amount || cmd.amount <= 0) {
+    return {
+      text: 'Chưa rõ số tiền hợp lệ. Bạn vui lòng nhập rõ số tiền để mình tạo thẻ xác nhận nhé.',
+      isWarning: true,
+      isIncome: false,
+    };
+  }
+  if (!acc) {
+    return {
+      text: `Đã nhận số tiền **${fmt(cmd.amount)}**, nhưng chưa rõ ví nào. Bạn vui lòng nêu rõ tên ví nhé.`,
+      isWarning: true,
+      isIncome: cmd.kind === 'income',
+    };
+  }
+
+  if (cmd.kind === 'income') {
+    const after = acc.balance + cmd.amount;
+    return {
+      text:
+        `🎉 Chúc mừng bạn có khoản thu **+${fmt(cmd.amount)}** vào ví *${acc.name}*!\n` +
+        `Số dư dự kiến sau khi ghi: **${fmt(after)}**.\n\n` +
+        `Bạn có đồng ý ghi nhận khoản thu nhập này không? Nhấn **Đồng ý ghi** bên dưới (hoặc nhắn *"Đồng ý"*).`,
+      isWarning: false,
+      isIncome: true,
+    };
+  }
+
+  if (cmd.kind === 'transfer') {
+    const afterSrc = acc.balance - cmd.amount;
+    return {
+      text:
+        `Mình đã chuẩn bị lệnh chuyển **${fmt(cmd.amount)}** từ *${acc.name}* sang *${target?.name || 'ví đích'}*.\n` +
+        `Số dư *${acc.name}* còn lại: **${fmt(afterSrc)}**.\n\n` +
+        `Bạn có đồng ý thực hiện không? Nhấn **Đồng ý ghi** bên dưới.`,
+      isWarning: afterSrc < 0,
+      isIncome: false,
+    };
+  }
+
+  const remoteCfg = getCachedRemoteAiConfig();
+  const drainThreshold = remoteCfg.walletDrainPercent || 30;
+  const largeExpenseThreshold = remoteCfg.expenseWarningThreshold || 1_000_000;
+
+  // Expense / lend / debt_repay
+  const after = acc.balance - cmd.amount;
+  const ratio = acc.balance > 0 ? Math.round((cmd.amount / acc.balance) * 100) : 0;
+  const warnings: string[] = [];
+
+  if (after < 0) {
+    warnings.push(`vượt quá số dư hiện tại của ví *${acc.name}* (**${fmt(acc.balance)}**)`);
+  } else if (acc.balance > 0 && ratio >= drainThreshold) {
+    warnings.push(`chiếm **${ratio}%** số dư ví *${acc.name}* (còn lại **${fmt(after)}**)`);
+  }
+
+  if (cmd.amount >= largeExpenseThreshold && warnings.length === 0) {
+    warnings.push(`đây là khoản chi lớn (**${fmt(cmd.amount)}**)`);
+  }
+
+  if (cat && budgets.length > 0 && cmd.kind === 'expense') {
+    const b = budgets.find(item => item.categoryId === cat.id);
+    if (b && b.monthlyLimit > 0) {
+      const ym = `${now.getFullYear()}-${String(now.getMonth() + 1).padStart(2, '0')}`;
+      const spent = transactions
+        .filter(tx => !tx.deletedAt && tx.type === 'expense' && tx.categoryId === cat.id && tx.date.startsWith(ym))
+        .reduce((s, tx) => s + tx.amount, 0);
+      const projected = spent + cmd.amount;
+      if (projected > b.monthlyLimit) {
+        warnings.push(`vượt ngân sách *${cat.name}* tháng này (**${fmt(projected)}** / **${fmt(b.monthlyLimit)}**)`);
+      } else if (projected >= b.monthlyLimit * 0.85) {
+        const pct = Math.round((projected / b.monthlyLimit) * 100);
+        warnings.push(`chạm **${pct}%** ngân sách *${cat.name}* tháng này`);
+      }
+    }
+  }
+
+  if (warnings.length > 0) {
+    return {
+      text:
+        `⚠️ **Lưu ý trước khi ghi:** Khoản chi **−${fmt(cmd.amount)}** (${cat?.name || 'Chi tiêu'}) ${warnings.join(' và ')}.\n\n` +
+        `Bạn có chắc chắn muốn ghi nhận khoản chi này không? Nhấn **Đồng ý ghi** bên dưới (hoặc nhắn *"Đồng ý"*).`,
+      isWarning: true,
+      isIncome: false,
+    };
+  }
+
+  return {
+    text:
+      `Mình đã tạo bản nháp chi **−${fmt(cmd.amount)}** từ ví *${acc.name}* (${cat?.name || 'Chi tiêu'}). ` +
+      `Số dư còn lại: **${fmt(after)}**.\n\n` +
+      `Bạn có đồng ý ghi lại không? Nhấn **Đồng ý ghi** bên dưới.`,
+    isWarning: false,
+    isIncome: false,
+  };
 }
 
 export function buildFinancialContextSummary(

@@ -12,6 +12,7 @@ import type {
   Transaction,
 } from '../types';
 import {
+  buildDraftFeedbackMessage,
   generalChatPrompt,
   isAiQuery,
   localDay,
@@ -200,6 +201,30 @@ export async function processAiMessage(
       ? parseTransactionResponse(raw, normalize)
       : parseConversationalResponse(raw, mode, usedFinancialContext);
 
+  const enrichDraftResponse = (resp: AiChatResponse): AiChatResponse => {
+    if (resp.commands && resp.commands.length === 1) {
+      const fb = buildDraftFeedbackMessage(
+        resp.commands[0],
+        accounts,
+        categories,
+        additionalContext?.budgets,
+        additionalContext?.transactions
+      );
+      return {
+        ...resp,
+        answer: fb.text,
+        analysis: fb.text,
+        mode: 'transaction_command',
+        usedFinancialContext: false,
+      };
+    }
+    return {
+      ...resp,
+      mode: 'transaction_command',
+      usedFinancialContext: false,
+    };
+  };
+
   const callCloudProxy = async (): Promise<AiChatResponse | null> => {
     if (!hasCloudProxy) return null;
     try {
@@ -252,17 +277,17 @@ export async function processAiMessage(
 
   if (preferCloudProxy) {
     const proxied = await callCloudProxy();
-    if (proxied) return proxied;
+    if (proxied) return mode === 'transaction_command' ? enrichDraftResponse(proxied) : proxied;
   }
 
   if (key) {
     const direct = await callDirectGemini();
-    if (direct) return direct;
+    if (direct) return mode === 'transaction_command' ? enrichDraftResponse(direct) : direct;
   }
 
   if (hasCloudProxy && !preferCloudProxy) {
     const proxied = await callCloudProxy();
-    if (proxied) return proxied;
+    if (proxied) return mode === 'transaction_command' ? enrichDraftResponse(proxied) : proxied;
   }
 
   // Conversational chat with no available Gemini provider gives a helpful setup hint.
@@ -293,29 +318,17 @@ export async function processAiMessage(
   const custom = settings?.customServerUrl?.trim();
   if (custom) {
     try {
-      return {
-        ...normalize(await requestJson(validateHttpUrl(custom) + '/api/chat', body, 8000)),
-        mode: 'transaction_command',
-        usedFinancialContext: false,
-      };
+      return enrichDraftResponse(normalize(await requestJson(validateHttpUrl(custom) + '/api/chat', body, 8000)));
     } catch {
       /* Fall back safely. */
     }
   }
 
   try {
-    return {
-      ...normalize(await requestJson('/api/chat', body, 2500)),
-      mode: 'transaction_command',
-      usedFinancialContext: false,
-    };
+    return enrichDraftResponse(normalize(await requestJson('/api/chat', body, 2500)));
   } catch {
     /* Standalone Android has no relative backend. */
   }
 
-  return {
-    ...normalize(parseVietnameseFinancialCommand(message, names, cats)),
-    mode: 'transaction_command',
-    usedFinancialContext: false,
-  };
+  return enrichDraftResponse(normalize(parseVietnameseFinancialCommand(message, names, cats)));
 }

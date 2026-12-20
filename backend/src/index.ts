@@ -305,6 +305,33 @@ export default {
         return fetchMarketPrices(url, env);
       }
 
+      // --- Online AI Training / Prompt Config (public cached read, no secrets) ---
+      if (req.method === 'GET' && path === '/api/ai/config') {
+        const rows = await env.DB.prepare(
+          "SELECT key, value FROM app_config WHERE key LIKE 'ai_%'"
+        ).all<{ key: string; value: string }>();
+        const cfg: Record<string, string> = {};
+        for (const r of rows.results || []) cfg[r.key] = r.value;
+        return new Response(
+          JSON.stringify({
+            version: cfg.ai_config_version || '1',
+            extraRules: cfg.ai_extra_rules || '',
+            generalPrompt: cfg.ai_prompt_general || '',
+            personalPrompt: cfg.ai_prompt_personal || '',
+            expenseWarningThreshold: Number(cfg.ai_expense_warning_threshold) || 1_000_000,
+            walletDrainPercent: Number(cfg.ai_wallet_drain_percent) || 30,
+          }),
+          {
+            status: 200,
+            headers: {
+              'Content-Type': 'application/json; charset=utf-8',
+              'Access-Control-Allow-Origin': '*',
+              'Cache-Control': 'public, max-age=300',
+            },
+          }
+        );
+      }
+
       // --- Authenticated User Endpoints ---
       if (path.startsWith('/api/me') || path.startsWith('/api/backup') || path === '/api/auth/logout' || path === '/api/ai/chat') {
         const user = await getAuthUser(req, env);
@@ -421,6 +448,13 @@ export default {
           const sysParts: string[] = [];
           if (typeof body.systemInstruction === 'string' && body.systemInstruction.trim()) {
             sysParts.push(body.systemInstruction.trim().slice(0, 12000));
+          }
+          // Append live online training rules from D1 app_config so admins can tune AI without rebuilding the app.
+          const extraRuleRow = await env.DB.prepare(
+            "SELECT value FROM app_config WHERE key = 'ai_extra_rules'"
+          ).first<{ value: string }>();
+          if (extraRuleRow?.value?.trim()) {
+            sysParts.push(`Quy tắc huấn luyện trực tuyến:\n${extraRuleRow.value.trim().slice(0, 4000)}`);
           }
           // Privacy boundary: only attach financial context if the client explicitly sent it.
           if (hasMessages && body.context) {

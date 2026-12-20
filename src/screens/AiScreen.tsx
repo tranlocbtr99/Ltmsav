@@ -22,6 +22,7 @@ import {
   Transaction,
 } from '../types';
 import { processAiMessage } from '../services/aiParser';
+import { refreshRemoteAiConfig } from '../services/aiRemoteConfig';
 import { simulatePurchase } from '../services/simulationEngine';
 import { GlassButton, GlassPanel, GlassTabs, formatVnd } from '../ui/glass';
 import { MarkdownText } from '../ui/MarkdownText';
@@ -118,6 +119,10 @@ export const AiScreen: React.FC<AiScreenProps> = ({
   }, [messages]);
 
   useEffect(() => {
+    void refreshRemoteAiConfig(settings.cloudApiBaseUrl);
+  }, [settings.cloudApiBaseUrl]);
+
+  useEffect(() => {
     if (sub === 'chat') {
       endRef.current?.scrollIntoView({ behavior: 'smooth', block: 'end' });
     }
@@ -179,6 +184,54 @@ export const AiScreen: React.FC<AiScreenProps> = ({
     if (!text || busy) return;
     setInput('');
 
+    // If there is a pending draft card and the user types "Đồng ý" / "OK" / "Hủy",
+    // execute the REAL action immediately instead of letting Gemini chat reply.
+    const folded = text
+      .normalize('NFD')
+      .replace(/[\u0300-\u036f]/g, '')
+      .replace(/[đĐ]/g, 'd')
+      .toLowerCase()
+      .replace(/[!.?,]+$/g, '')
+      .trim();
+    const pendingMsg = [...messages].reverse().find(m => m.commands && m.commands.length > 0);
+    if (pendingMsg?.commands && pendingMsg.commands.length === 1) {
+      const isConfirm = /^(dong y|dong y ghi|ok|okay|co|ghi di|ghi lai|xac nhan|luu di|luu lai|chot)$/.test(folded);
+      const isCancel = /^(huy|khong|bo qua|thoi|khong ghi)$/.test(folded);
+      if (isConfirm) {
+        const userMsg: AiMessage = { id: `u_${Date.now()}`, role: 'user', text };
+        setMessages(prev => [...prev, userMsg]);
+        const cmd = pendingMsg.commands[0];
+        const saved = confirmCommand(pendingMsg.id, 0, cmd);
+        if (saved) {
+          const amtText = formatVnd(cmd.amount);
+          const accName =
+            accounts.find(a => a.id === cmd.account_id)?.name || cmd.account || 'ví đã chọn';
+          setMessages(prev => [
+            ...prev,
+            {
+              id: `a_${Date.now()}`,
+              role: 'assistant',
+              text:
+                cmd.kind === 'income'
+                  ? `✅ Đã ghi nhận khoản thu **+${amtText}** vào ví *${accName}*!`
+                  : `✅ Đã ghi nhận giao dịch **${cmd.kind === 'transfer' ? '' : '−'}${amtText}** trên ví *${accName}*!`,
+            },
+          ]);
+        }
+        return;
+      }
+      if (isCancel) {
+        const userMsg: AiMessage = { id: `u_${Date.now()}`, role: 'user', text };
+        dismissCommand(pendingMsg.id, 0);
+        setMessages(prev => [
+          ...prev,
+          userMsg,
+          { id: `a_${Date.now()}`, role: 'assistant', text: 'Đã hủy bản nháp giao dịch. Chưa có thay đổi nào được ghi.' },
+        ]);
+        return;
+      }
+    }
+
     // Build clean multi-turn history (exclude welcome banner & draft cards).
     const history: AiChatTurn[] = messages
       .filter(m => m.id !== 'welcome' && !m.commands?.length)
@@ -226,7 +279,7 @@ export const AiScreen: React.FC<AiScreenProps> = ({
     }
   };
 
-  const confirmCommand = (msgId: string, cmdIdx: number, cmd: AiParsedCommand) => {
+  const confirmCommand = (msgId: string, cmdIdx: number, cmd: AiParsedCommand): boolean => {
     const acc =
       accounts.find(a => a.id === cmd.account_id) ||
       accounts.find(a => a.name.toLowerCase() === (cmd.account || '').toLowerCase()) ||
@@ -239,7 +292,7 @@ export const AiScreen: React.FC<AiScreenProps> = ({
 
     if (!acc || !cat || !cmd.amount || cmd.amount <= 0) {
       onToast('Thiếu số tiền hoặc tài khoản hợp lệ.');
-      return;
+      return false;
     }
 
     const targetAcc =
@@ -250,7 +303,7 @@ export const AiScreen: React.FC<AiScreenProps> = ({
 
     if (cmd.kind === 'transfer' && (!targetAcc || targetAcc.id === acc.id)) {
       onToast('Thiếu hoặc trùng tài khoản đích cho giao dịch chuyển khoản.');
-      return;
+      return false;
     }
 
     try {
@@ -271,8 +324,10 @@ export const AiScreen: React.FC<AiScreenProps> = ({
           m.id === msgId ? { ...m, commands: m.commands?.filter((_, idx) => idx !== cmdIdx) } : m
         )
       );
+      return true;
     } catch (err: any) {
       onToast(err?.message || 'Không thể ghi giao dịch này.');
+      return false;
     }
   };
 
@@ -393,7 +448,7 @@ export const AiScreen: React.FC<AiScreenProps> = ({
                             <X size={14} /> Hủy
                           </GlassButton>
                           <GlassButton size="sm" variant="primary" onClick={() => confirmCommand(m.id, idx, cmd)}>
-                            <Check size={14} /> Xác nhận ghi
+                            <Check size={14} /> Đồng ý ghi
                           </GlassButton>
                         </div>
                       </GlassPanel>
