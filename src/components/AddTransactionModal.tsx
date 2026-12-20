@@ -71,7 +71,7 @@ export const AddTransactionModal: React.FC<AddTransactionModalProps> = ({
       : type === 'transfer'
       ? 'var(--accent)'
       : type === 'lend'
-      ? '#a855f7'
+      ? 'var(--loan)'
       : 'var(--expense)';
 
   const handleQuickAdd = (delta: number) => {
@@ -152,7 +152,7 @@ export const AddTransactionModal: React.FC<AddTransactionModalProps> = ({
 
   return (
     <div
-      className="fixed inset-0 z-50 flex items-end sm:items-center justify-center bg-black/45 backdrop-blur-md p-0 sm:p-4 animate-fade-in"
+      className="fixed inset-0 z-[95] flex items-end sm:items-center justify-center bg-black/45 p-0 sm:p-4 animate-fade-in"
       onClick={e => {
         if (e.target === e.currentTarget) void requestClose();
       }}
@@ -195,18 +195,10 @@ export const AddTransactionModal: React.FC<AddTransactionModalProps> = ({
         {/* Scrollable Body */}
         <form
           id={formId}
+          noValidate
           onSubmit={handleSubmit}
-          className="min-h-0 overflow-y-auto px-5 pb-4 space-y-4 flex-1"
+          className="min-h-0 overflow-y-auto overscroll-contain px-5 pb-4 space-y-4 flex-1"
         >
-          {submitError && (
-            <p
-              role="alert"
-              className="px-3.5 py-2.5 rounded-2xl bg-rose-500/12 border border-rose-500/30 text-[12.5px] font-medium text-rose-600 dark:text-rose-300"
-            >
-              {submitError}
-            </p>
-          )}
-
           {/* Sliding Liquid Glass Type Tabs */}
           <GlassTabs<TransactionType>
             ariaLabel={t('transactionType')}
@@ -237,7 +229,7 @@ export const AddTransactionModal: React.FC<AddTransactionModalProps> = ({
               )}
             </div>
 
-            <div className="relative flex items-center justify-center">
+            <div className="flex items-baseline justify-center gap-1.5 min-w-0">
               <input
                 type="text"
                 inputMode="numeric"
@@ -245,11 +237,14 @@ export const AddTransactionModal: React.FC<AddTransactionModalProps> = ({
                 onChange={e => setAmount(e.target.value.replace(/\D/g, ''))}
                 placeholder="0"
                 required
-                className="w-full text-center bg-transparent text-[38px] leading-none font-extrabold tracking-[-0.03em] tabular-nums focus:outline-none py-1 pr-7"
-                style={{ color: numAmount > 0 ? accentColor : 'var(--fg-muted)' }}
+                className="min-w-0 max-w-full text-center bg-transparent border-0 text-[clamp(28px,9vw,38px)] leading-none font-extrabold tracking-[-0.03em] tabular-nums focus:outline-none py-1"
+                style={{
+                  color: numAmount > 0 ? accentColor : 'var(--fg-muted)',
+                  width: `${Math.max(2, (numAmount ? numAmount.toLocaleString('vi-VN') : '0').length)}ch`,
+                }}
               />
               <span
-                className="absolute right-2 text-[22px] font-bold pointer-events-none"
+                className="shrink-0 text-[22px] font-bold pointer-events-none"
                 style={{ color: numAmount > 0 ? accentColor : 'var(--fg-muted)' }}
               >
                 ₫
@@ -301,7 +296,7 @@ export const AddTransactionModal: React.FC<AddTransactionModalProps> = ({
           {/* Account & Category grouped glass block */}
           <div className="p-3.5 rounded-[22px] bg-[var(--glass-well)] border border-[var(--glass-border-outer)] space-y-3">
             <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
-              <div>
+              <div className="min-w-0">
                 <label className="text-[11px] font-semibold uppercase tracking-[0.06em] text-[var(--fg-muted)] mb-1 block">
                   {type === 'transfer' ? t('fromAccount') : t('moneySourcesCount')}
                 </label>
@@ -326,7 +321,7 @@ export const AddTransactionModal: React.FC<AddTransactionModalProps> = ({
               </div>
 
               {type === 'transfer' ? (
-                <div>
+                <div className="min-w-0">
                   <label className="text-[11px] font-semibold uppercase tracking-[0.06em] text-[var(--fg-muted)] mb-1 block">
                     {t('toAccountLabel')}
                   </label>
@@ -352,7 +347,7 @@ export const AddTransactionModal: React.FC<AddTransactionModalProps> = ({
                   </IOSSelect>
                 </div>
               ) : (
-                <div>
+                <div className="min-w-0">
                   <CategoryPicker
                     categories={categories}
                     type={categoryTypeFor(type)}
@@ -367,7 +362,7 @@ export const AddTransactionModal: React.FC<AddTransactionModalProps> = ({
             </div>
 
             <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
-              <div>
+              <div className="min-w-0">
                 <label className="text-[11px] font-semibold uppercase tracking-[0.06em] text-[var(--fg-muted)] mb-1 block">
                   {t('transactionDate')}
                 </label>
@@ -382,7 +377,7 @@ export const AddTransactionModal: React.FC<AddTransactionModalProps> = ({
               </div>
 
               {(type === 'lend' || type === 'debt_repay') && (
-                <div>
+                <div className="min-w-0">
                   <label className="text-[11px] font-semibold uppercase tracking-[0.06em] text-[var(--fg-muted)] mb-1 block">
                     {t('relatedPersonLabel')}
                   </label>
@@ -414,9 +409,17 @@ export const AddTransactionModal: React.FC<AddTransactionModalProps> = ({
 
         {/* Single Clear Footer Action */}
         <footer
-          className="px-5 pt-3 border-t border-[var(--glass-border-outer)] bg-[var(--glass-sheet)]"
+          className="px-5 pt-3 border-t border-[var(--glass-border-outer)] bg-[var(--glass-sheet)] space-y-2.5"
           style={{ paddingBottom: 'max(14px, env(safe-area-inset-bottom))' }}
         >
+          {submitError && (
+            <p
+              role="alert"
+              className="px-3.5 py-2.5 rounded-2xl bg-rose-500/12 border border-rose-500/30 text-[12.5px] font-medium text-rose-600 dark:text-rose-300"
+            >
+              {submitError}
+            </p>
+          )}
           <button
             type="submit"
             form={formId}

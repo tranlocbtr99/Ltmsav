@@ -109,8 +109,15 @@ export const EditTransactionModal: React.FC<EditTransactionModalProps> = ({
     <div className="transaction-overlay fixed inset-0 z-50 flex items-center justify-center bg-black/60 dark:bg-black/75 backdrop-blur-sm animate-fade-in">
       <div ref={dialogRef} role="dialog" aria-modal="true" aria-label={t('editTransactionTitle')} className="transaction-dialog border border-slate-200 dark:border-slate-800 sm:rounded-2xl shadow-2xl overflow-hidden flex flex-col sm:max-h-[88dvh] animate-pop-in">
         
-        {submitError && <p role="alert" className="p-4 text-rose-700 dark:text-rose-300">{submitError}</p>}
-        <header className="silver-editor-toolbar"><button type="button" onClick={requestClose} aria-label={t('cancel')} className="silver-round-button"><X size={21}/></button><button type="submit" form={formId} className="silver-primary silver-toolbar-save">{t('saveAction')}</button></header>
+        {submitError && (
+          <p
+            role="alert"
+            className="mx-5 mt-3 px-3.5 py-2.5 rounded-2xl bg-rose-500/12 border border-rose-500/30 text-[12.5px] font-medium text-rose-700 dark:text-rose-300"
+          >
+            {submitError}
+          </p>
+        )}
+        <header className="silver-editor-toolbar"><button type="button" onClick={requestClose} aria-label={t('cancel')} className="silver-round-button"><X size={21}/></button></header>
         <h2 className="silver-editor-title">{t('editTransactionTitle')}</h2>
 
         {/* Form Body */}
@@ -176,6 +183,7 @@ export const EditTransactionModal: React.FC<EditTransactionModalProps> = ({
             <div className="relative">
               <input
                 type="text"
+                inputMode="numeric"
                 value={numAmount ? numAmount.toLocaleString('vi-VN') : ''}
                 onChange={e => setAmount(e.target.value.replace(/\D/g, ''))}
                 placeholder="0"

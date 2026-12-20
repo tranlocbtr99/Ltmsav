@@ -2,6 +2,30 @@ import {useEffect, useRef} from 'react';
 
 const modalStack: HTMLDivElement[] = [];
 let originalBodyOverflow: string | undefined;
+let rootInertCount = 0;
+let originalRootInert = false;
+
+/** Ref-count #root inert state so nested portals never prematurely unlock or freeze it. */
+export function acquireRootInert() {
+  const root = document.getElementById('root');
+  if (!root) return;
+  if (rootInertCount === 0) {
+    originalRootInert = root.inert;
+    root.inert = true;
+  }
+  rootInertCount += 1;
+}
+
+/** Release one inert lock on #root and restore its prior state when the last portal closes. */
+export function releaseRootInert() {
+  if (rootInertCount === 0) return;
+  rootInertCount -= 1;
+  if (rootInertCount === 0) {
+    const root = document.getElementById('root');
+    if (root) root.inert = originalRootInert;
+    originalRootInert = false;
+  }
+}
 
 /** Keep keyboard navigation within a sheet and restore the invoking control. */
 export function useDialogFocus(open: boolean, onDismiss: () => void) {

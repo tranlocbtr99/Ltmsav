@@ -247,12 +247,12 @@ html.dark { color-scheme: dark; }
     box-shadow: 0 24px 80px rgba(0,0,0,.6);
   }
   .transaction-dialog .dialog-footer button { min-height: 44px; }
-  .transaction-dialog input, .transaction-dialog select, .transaction-dialog textarea, .form-control {
+  .transaction-dialog input:not(.border-0):not(.lg-amount-hero):not(.bg-transparent), .transaction-dialog select, .transaction-dialog textarea, .form-control {
     color: #0f172a;
     background-color: #ffffff;
     border: 1px solid #cbd5e1;
   }
-  html.dark .transaction-dialog input, html.dark .transaction-dialog select,
+  html.dark .transaction-dialog input:not(.border-0):not(.lg-amount-hero):not(.bg-transparent), html.dark .transaction-dialog select,
   html.dark .transaction-dialog textarea, html.dark .form-control {
     color: #f1f5f9;
     background-color: #0b1220;
@@ -262,7 +262,7 @@ html.dark { color-scheme: dark; }
   html.dark .transaction-dialog input::placeholder, html.dark .form-control::placeholder { color: #94a3b8; }
   .form-control:focus { outline: 2px solid #38bdf8; outline-offset: 1px; }
 
-  .transaction-dialog input:focus, .transaction-dialog select:focus, .transaction-dialog textarea:focus { outline: 2px solid #38bdf8; outline-offset: 1px; }
+  .transaction-dialog input:not(.border-0):not(.lg-amount-hero):not(.bg-transparent):focus, .transaction-dialog select:focus, .transaction-dialog textarea:focus { outline: 2px solid #38bdf8; outline-offset: 1px; }
 }
 
 /* Liquid Finance 2.0 — opaque content, glass on floating chrome only. */
@@ -332,8 +332,7 @@ html.dark .metric-expense { color: #ff8ca6; background: #382333; border-color: r
 .finance-screen input, .finance-screen select, .transaction-dialog input, .transaction-dialog select { min-height: 44px; }
 @layer components {
   .transaction-overlay { padding: 0; align-items: stretch; }
-  .transaction-dialog { width: 100%; height: 100dvh; max-height: 100dvh; max-width: none; border-radius: 0; padding-top: env(safe-area-inset-top,0px); background: var(--bg, var(--bg-main)); }
-  html.dark .transaction-dialog { background: var(--bg, var(--bg-main)); }
+  .transaction-overlay .transaction-dialog { width: 100%; height: 100dvh; max-height: 100dvh; max-width: none; border-radius: 0; padding-top: env(safe-area-inset-top,0px); }
   .transaction-dialog input[inputmode="numeric"] { font-variant-numeric: tabular-nums; }
   .transaction-dialog .amount-input { font-size: 32px; min-height: 76px; text-align: center; font-weight: 750; }
   .transaction-dialog .dialog-footer { padding-bottom: max(16px,env(safe-area-inset-bottom,0px)); }
@@ -349,7 +348,7 @@ html.dark .metric-expense { color: #ff8ca6; background: #382333; border-color: r
 @layer components {
   @media (min-width: 640px) {
     .transaction-overlay { padding: 24px; align-items: center; }
-    .transaction-dialog { max-width: 560px; height: auto; max-height: 92dvh; border-radius: 28px; padding-top: 0; }
+    .transaction-overlay .transaction-dialog { max-width: 560px; height: auto; max-height: 92dvh; border-radius: 28px; padding-top: 0; }
   }
 }
 
@@ -412,14 +411,16 @@ html.dark .ios-field-icon { background: #203b60; color: #a6cdff; }
 .ios-picker-sheet {
   width: 100%; max-width: 540px; max-height: min(82dvh,760px); min-height: 0;
   display: flex; flex-direction: column; overflow: hidden;
-  border-radius: 30px; border: 1px solid rgba(255,255,255,.9);
-  color: var(--text-main); background: var(--bg-main);
-  box-shadow: 0 24px 80px rgb(0 20 50 / .26), inset 0 1px 0 rgba(255,255,255,.9);
+  border-radius: 30px; border: 1px solid var(--glass-border);
+  color: var(--text-main); background: var(--glass-sheet);
+  backdrop-filter: blur(var(--glass-blur-thick)) saturate(var(--glass-saturate));
+  -webkit-backdrop-filter: blur(var(--glass-blur-thick)) saturate(var(--glass-saturate));
+  box-shadow: 0 24px 80px rgb(0 20 50 / .26), inset 0 1px 0 var(--glass-rim);
   animation: pickerRise 220ms cubic-bezier(.2,.8,.2,1) both;
 }
-html.dark .ios-picker-sheet { background: #0f1b2b; border-color: #3b506e; box-shadow: 0 24px 80px rgb(0 0 0 / .5),inset 0 1px 0 rgba(255,255,255,.08); }
-.ios-picker-header { flex-shrink: 0; padding: 10px 18px 16px; border-bottom: 1px solid var(--border-card); background: rgba(255,255,255,.8); backdrop-filter: blur(22px) saturate(1.2); -webkit-backdrop-filter: blur(22px) saturate(1.2); }
-html.dark .ios-picker-header { background: rgba(26,43,65,.85); }
+html.dark .ios-picker-sheet { background: var(--glass-sheet); border-color: var(--glass-border); box-shadow: 0 24px 80px rgb(0 0 0 / .5),inset 0 1px 0 var(--glass-rim); }
+.ios-picker-header { flex-shrink: 0; padding: 10px 18px 16px; border-bottom: 1px solid var(--glass-border-outer); background: transparent; }
+html.dark .ios-picker-header { background: transparent; }
 .ios-picker-grabber { width: 36px; height: 5px; border-radius: 10px; margin: 0 auto 14px; background: #b4c0d1; }
 html.dark .ios-picker-grabber { background: #5d708d; }
 .ios-picker-heading { display: flex; align-items: flex-start; justify-content: space-between; gap: 12px; }

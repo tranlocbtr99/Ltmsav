@@ -3,7 +3,7 @@ import {createPortal} from 'react-dom';
 import {Check, ChevronDown, Search, X} from 'lucide-react';
 import {DynamicIcon} from './DynamicIcon';
 import {useLanguage} from '../contexts/LanguageContext';
-import {useDialogFocus} from '../hooks/useDialogFocus';
+import {acquireRootInert,releaseRootInert,useDialogFocus} from '../hooks/useDialogFocus';
 
 type Option = {value: string; label: string; disabled?: boolean; icon: string; color?: string; detail?: string; subtitle?: string};
 type Props = Omit<React.SelectHTMLAttributes<HTMLSelectElement>, 'onChange' | 'multiple' | 'size'> & {
@@ -32,7 +32,7 @@ export function IOSSelect({label, layout='list', children, value, onChange, id, 
       aria-expanded={open} aria-describedby={uid+'-value'} aria-haspopup="dialog" aria-controls={open ? uid+'-sheet' : undefined}
       aria-required={required || undefined} disabled={disabled} onClick={()=>setOpen(true)}
       className={`ios-select-trigger ${className}`}>
-      {selected?.icon && <span className="ios-field-icon" aria-hidden="true"><DynamicIcon name={selected.icon} className="w-5 h-5"/></span>}
+      {selected?.icon && <span className="ios-field-icon" style={selected.color ? ({['--option-color' as string]: selected.color} as React.CSSProperties) : undefined} aria-hidden="true"><DynamicIcon name={selected.icon} className="w-5 h-5"/></span>}
       <span id={uid+'-value'} className="ios-field-copy"><span className="ios-field-value">{selected?.label || t('chooseOption')}</span>{selected?.detail && <span className="ios-field-detail tabular-nums">{selected.detail}</span>}</span>
       <ChevronDown size={18} className="ios-field-chevron" aria-hidden="true"/>
     </button>
@@ -47,10 +47,8 @@ function SelectionSheet({id,title,options,value,layout,onClose,onPick}:{id:strin
   const dragStart=useRef<{x:number;y:number}|null>(null);
   const filtered=options.filter(option=>option.value !== '' && fold(option.label+' '+(option.subtitle || '')).includes(fold(query.trim())));
   useEffect(()=>{
-    const root=document.getElementById('root');
-    if (!root) return;
-    const previous=root.inert; root.inert=true;
-    return ()=>{root.inert=previous;};
+    acquireRootInert();
+    return releaseRootInert;
   },[]);
   const moveOption=(event:React.KeyboardEvent<HTMLDivElement>)=>{
     if(!['ArrowDown','ArrowUp','ArrowLeft','ArrowRight','Home','End'].includes(event.key))return;

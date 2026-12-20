@@ -34,27 +34,27 @@ export const CategoryPicker: React.FC<Props> = ({categories,type,value,onChange,
     setName('');
   });
   return <div className="min-w-0 space-y-2">
-    <label htmlFor={id} className="block text-xs font-semibold text-slate-600 dark:text-slate-300">{t('category')}</label>
-    <IOSSelect label={t('chooseCategory')} layout="grid" id={id} value={value} onChange={e=>onChange(e.target.value)} className="form-control w-full min-h-11 rounded-xl px-3 py-2.5 text-sm">
+    <label htmlFor={id} className="block text-[11px] font-semibold uppercase tracking-[0.06em] text-[var(--fg-muted)]">{t('category')}</label>
+    <IOSSelect label={t('chooseCategory')} layout="grid" id={id} value={value} onChange={e=>onChange(e.target.value)} className="lg-input w-full">
       <option value="">{t('chooseCategory')}</option>
       {options.map(c=><option key={c.id} value={c.id} data-icon={c.iconName} data-color={c.color}>{c.name}{c.type!==type?' ('+t('legacyCategory')+')':''}</option>)}
     </IOSSelect>
-    {onCreateCategory&&<button type="button" aria-expanded={expanded} onClick={()=>setExpanded(!expanded)} className="flex min-h-11 items-center gap-1.5 text-sm font-semibold text-blue-700 dark:text-sky-300"><Plus size={16}/>{t('customizeCategories')}</button>}
-    {expanded&&<div className="space-y-3 rounded-2xl border border-slate-200 bg-slate-50 p-3 dark:border-slate-700 dark:bg-slate-800/70">
-      <p className="text-xs font-semibold text-slate-600 dark:text-slate-300">{t('categoryTemplates')}</p>
-      <div className="flex flex-wrap gap-2">{CATEGORY_PRESETS[type].map(entry=><button type="button" key={entry.vi} onClick={()=>add(entry)} className="min-h-10 rounded-xl border border-slate-200 bg-white px-3 text-xs text-slate-800 dark:border-slate-600 dark:bg-slate-900 dark:text-slate-100">{entry[language]}</button>)}</div>
-      <label className="block text-xs font-semibold text-slate-600 dark:text-slate-300" htmlFor={id+'-name'}>{t(editing?'renameCategory':'manualCategory')}</label>
+    {onCreateCategory&&<button type="button" aria-expanded={expanded} onClick={()=>setExpanded(!expanded)} className="flex min-h-11 items-center gap-1.5 text-sm font-semibold text-[var(--accent)]"><Plus size={16}/>{t('customizeCategories')}</button>}
+    {expanded&&<div className="space-y-3 rounded-2xl border border-[var(--glass-border)] bg-[var(--glass-well)] p-3">
+      <p className="text-xs font-semibold text-[var(--fg-muted)]">{t('categoryTemplates')}</p>
+      <div className="flex flex-wrap gap-2">{CATEGORY_PRESETS[type].map(entry=><button type="button" key={entry.vi} onClick={()=>add(entry)} className="min-h-11 rounded-xl border border-[var(--glass-border)] bg-[var(--glass-control)] px-3 text-xs text-[var(--fg)]">{entry[language]}</button>)}</div>
+      <label className="block text-[11px] font-semibold uppercase tracking-[0.06em] text-[var(--fg-muted)]" htmlFor={id+'-name'}>{t(editing?'renameCategory':'manualCategory')}</label>
       <div className="flex gap-2">
-        <input id={id+'-name'} value={name} onChange={e=>setName(e.target.value)} maxLength={80} placeholder={t('categoryName')} className="form-control min-w-0 flex-1 rounded-xl px-3 py-2.5 text-sm" onKeyDown={e=>{if(e.key==='Enter'){e.preventDefault();add();}}}/>
-        <button type="button" disabled={!name.trim()} onClick={()=>add()} aria-label={t(editing?'saveChanges':'addCategoryAction')} className="min-h-11 rounded-xl bg-blue-600 px-3 text-white disabled:opacity-40"><Check size={18}/></button>
-        {editing&&<button type="button" aria-label={t('cancel')} onClick={()=>{setEditing(null);setName('');}} className="p-2 text-slate-500"><X size={18}/></button>}
+        <input id={id+'-name'} value={name} onChange={e=>setName(e.target.value)} maxLength={80} placeholder={t('categoryName')} className="lg-input min-w-0 flex-1 text-sm" onKeyDown={e=>{if(e.key==='Enter'){e.preventDefault();add();}}}/>
+        <button type="button" disabled={!name.trim()} onClick={()=>add()} aria-label={t(editing?'saveChanges':'addCategoryAction')} className="flex min-h-11 min-w-11 items-center justify-center rounded-xl bg-[var(--accent)] px-3 text-white disabled:opacity-40"><Check size={18}/></button>
+        {editing&&<button type="button" aria-label={t('cancel')} onClick={()=>{setEditing(null);setName('');}} className="flex min-h-11 min-w-11 items-center justify-center rounded-xl text-[var(--fg-muted)] hover:text-[var(--fg)]"><X size={18}/></button>}
       </div>
-      <div className="max-h-48 space-y-1 overflow-y-auto">{categories.filter(c=>c.type===type).map(c=><div key={c.id} className="flex items-center gap-2 text-sm"><span className="min-w-0 flex-1 break-words text-slate-800 dark:text-slate-100">{c.name}</span>
-        {onUpdateCategory&&<button type="button" aria-label={t('renameCategory')+': '+c.name} className="min-h-11 min-w-11 p-2 text-blue-600 dark:text-sky-300" onClick={()=>{setEditing(c.id);setName(c.name);}}><Pencil size={16}/></button>}
-        {onDeleteCategory&&<button type="button" aria-label={t('delete')+': '+c.name} className="min-h-11 min-w-11 p-2 text-rose-600 dark:text-rose-300" onClick={async()=>{if(await confirmAction(t('deleteCategoryConfirm',{name:c.name}), {destructive:true}))run(()=>{onDeleteCategory(c.id);if(value===c.id)onChange('');});}}><Trash2 size={16}/></button>}
+      <div className="max-h-48 space-y-1 overflow-y-auto">{categories.filter(c=>c.type===type).map(c=><div key={c.id} className="flex items-center gap-2 text-sm"><span className="min-w-0 flex-1 break-words text-[var(--fg)]">{c.name}</span>
+        {onUpdateCategory&&<button type="button" aria-label={t('renameCategory')+': '+c.name} className="min-h-11 min-w-11 p-2 text-[var(--accent)]" onClick={()=>{setEditing(c.id);setName(c.name);}}><Pencil size={16}/></button>}
+        {onDeleteCategory&&<button type="button" aria-label={t('delete')+': '+c.name} className="min-h-11 min-w-11 p-2 text-[var(--expense)]" onClick={async()=>{if(await confirmAction(t('deleteCategoryConfirm',{name:c.name}), {destructive:true}))run(()=>{onDeleteCategory(c.id);if(value===c.id)onChange('');});}}><Trash2 size={16}/></button>}
       </div>)}</div>
-      <p className="text-xs text-slate-500 dark:text-slate-400">{t('categoryDeleteHint')}</p>
+      <p className="text-xs text-[var(--fg-muted)]">{t('categoryDeleteHint')}</p>
     </div>}
-    {error&&<p role="alert" className="text-sm text-rose-700 dark:text-rose-300">{error}</p>}
+    {error&&<p role="alert" className="text-sm text-[var(--expense)]">{error}</p>}
   </div>;
 };
