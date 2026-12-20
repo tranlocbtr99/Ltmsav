@@ -386,18 +386,64 @@ export default {
           const used = await env.DB.prepare('SELECT request_count FROM ai_usage_daily WHERE user_id = ? AND day = ?').bind(user.id, day).first<{ request_count: number }>();
           if ((used?.request_count || 0) >= quota) return json({ error: 'Đã đạt giới hạn lượt AI trong ngày.' }, 429);
 
-          const body = (await req.json()) as { prompt?: string; context?: unknown };
-          if (!body.prompt) return json({ error: 'Thiếu nội dung prompt.' }, 400);
+          const body = (await req.json()) as {
+            prompt?: string;
+            messages?: { role?: string; text?: string }[];
+            systemInstruction?: string;
+            context?: unknown;
+            temperature?: number;
+          };
+
+          const hasMessages = Array.isArray(body.messages) && body.messages.length > 0;
+          if (!hasMessages && !body.prompt) return json({ error: 'Thiếu nội dung prompt hoặc messages.' }, 400);
+
+          const contents = hasMessages
+            ? body.messages!
+                .slice(-20)
+                .filter(m => m && typeof m.text === 'string' && m.text.trim().length > 0)
+                .map(m => ({
+                  role: m.role === 'model' ? 'model' : 'user',
+                  parts: [{ text: m.text!.slice(0, 4000) }],
+                }))
+            : [
+                {
+                  role: 'user',
+                  parts: [
+                    {
+                      text: `${body.context ? `Dữ liệu tài chính (JSON): ${JSON.stringify(body.context)}\n\n` : ''}${body.prompt}`,
+                    },
+                  ],
+                },
+              ];
+
+          if (!contents.length) return json({ error: 'Tin nhắn trống.' }, 400);
+
+          const sysParts: string[] = [];
+          if (typeof body.systemInstruction === 'string' && body.systemInstruction.trim()) {
+            sysParts.push(body.systemInstruction.trim().slice(0, 12000));
+          }
+          // Privacy boundary: only attach financial context if the client explicitly sent it.
+          if (hasMessages && body.context) {
+            sysParts.push(`Dữ liệu tài chính cá nhân (JSON): ${JSON.stringify(body.context).slice(0, 16000)}`);
+          }
+
+          const rawTemp = typeof body.temperature === 'number' && Number.isFinite(body.temperature) ? body.temperature : 0.7;
+          const temperature = Math.max(0, Math.min(1.5, rawTemp));
+
+          const gemPayload: Record<string, unknown> = {
+            contents,
+            generationConfig: { temperature },
+          };
+          if (sysParts.length > 0) {
+            gemPayload.systemInstruction = { parts: [{ text: sysParts.join('\n\n') }] };
+          }
 
           const gemRes = await fetch(
             `https://generativelanguage.googleapis.com/v1beta/models/gemini-2.5-flash:generateContent?key=${encodeURIComponent(env.GEMINI_API_KEY)}`,
             {
               method: 'POST',
               headers: { 'Content-Type': 'application/json' },
-              body: JSON.stringify({
-                contents: [{ role: 'user', parts: [{ text: `${body.context ? `Dữ liệu tài chính (JSON): ${JSON.stringify(body.context)}\n\n` : ''}${body.prompt}` }] }],
-                generationConfig: { temperature: 0.2 },
-              }),
+              body: JSON.stringify(gemPayload),
             }
           );
           if (!gemRes.ok) return json({ error: 'Gemini API lỗi tạm thời.' }, 502);

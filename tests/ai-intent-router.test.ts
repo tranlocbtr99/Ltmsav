@@ -1,0 +1,121 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import { classifyAiIntent } from '../src/services/aiIntentRouter';
+import { processAiMessage } from '../src/services/aiParser';
+
+const accounts = [
+  { id: 'vcb', name: 'Vietcombank', type: 'bank' as const, balance: 12345678, currency: 'VND', iconName: 'Landmark', color: '#000' },
+  { id: 'cash', name: 'Tiền mặt', type: 'cash' as const, balance: 555000, currency: 'VND', iconName: 'Wallet', color: '#000' },
+];
+const categories = [
+  { id: 'food', name: 'Ăn uống', type: 'expense' as const, iconName: 'Utensils', color: '#000' },
+  { id: 'salary', name: 'Lương', type: 'income' as const, iconName: 'Banknote', color: '#000' },
+];
+
+test('classifyAiIntent routes general questions and textbook finance to general_chat', () => {
+  const names = accounts.map(a => a.name);
+  const cases = [
+    'Xin chào',
+    'Giải thích Docker là gì?',
+    'Hôm nay nên nấu món gì nhanh gọn?',
+    'Viết giúp tôi email xin nghỉ phép',
+    'Lãi suất kép hoạt động thế nào?',
+    'Phân biệt cổ phiếu và trái phiếu',
+    'Tại sao giá vàng thế giới tăng?',
+  ];
+  for (const q of cases) {
+    assert.equal(classifyAiIntent(q, names), 'general_chat', `Expected general_chat for: "${q}"`);
+  }
+});
+
+test('classifyAiIntent routes personal finance questions to personal_finance', () => {
+  const names = accounts.map(a => a.name);
+  const cases = [
+    'Tháng này tôi chi bao nhiêu?',
+    'Vietcombank còn bao nhiêu tiền?',
+    'Tài sản ròng của tôi là bao nhiêu?',
+    'Tôi có vượt ngân sách ăn uống chưa?',
+    'Tình hình tài chính của tôi thế nào?',
+    'Tôi có nên mua laptop 20tr không?',
+    'Thẻ tín dụng sắp đến hạn chưa?',
+  ];
+  for (const q of cases) {
+    assert.equal(classifyAiIntent(q, names), 'personal_finance', `Expected personal_finance for: "${q}"`);
+  }
+});
+
+test('classifyAiIntent routes explicit money commands to transaction_command', () => {
+  const names = accounts.map(a => a.name);
+  const cases = [
+    'Ăn trưa 45k bằng tiền mặt',
+    'Cafe 35k từ Vietcombank',
+    'Nhận lương 15tr vào Vietcombank',
+    'Chuyển 2tr từ Vietcombank sang Tiền mặt',
+  ];
+  for (const q of cases) {
+    assert.equal(classifyAiIntent(q, names), 'transaction_command', `Expected transaction_command for: "${q}"`);
+  }
+});
+
+test('general_chat does NOT leak financial data to provider and forwards multi-turn history', async t => {
+  const original = globalThis.fetch;
+  t.after(() => { globalThis.fetch = original; });
+
+  let capturedBody: any = null;
+  globalThis.fetch = async (_url, init) => {
+    capturedBody = JSON.parse(String(init?.body || '{}'));
+    return new Response(
+      JSON.stringify({ candidates: [{ content: { parts: [{ text: 'Docker là nền tảng container.' }] } }] }),
+      { status: 200 }
+    );
+  };
+
+  const res = await processAiMessage(
+    'Cho tôi 1 ví dụ cụ thể',
+    accounts,
+    categories,
+    { cloudApiBaseUrl: 'https://ltmsav-api.example.com', cloudToken: 'tok', aiUseProxy: true } as any,
+    {
+      history: [
+        { role: 'user', text: 'Docker là gì?' },
+        { role: 'model', text: 'Docker giúp đóng gói ứng dụng.' },
+      ],
+    }
+  );
+
+  assert.equal(res.mode, 'general_chat');
+  assert.equal(res.usedFinancialContext, false);
+  assert.equal(capturedBody.context, undefined);
+  assert.equal(JSON.stringify(capturedBody).includes('12345678'), false);
+  assert.equal(JSON.stringify(capturedBody).includes('555000'), false);
+  assert.equal(capturedBody.messages.length, 3);
+  assert.equal(capturedBody.messages[0].text, 'Docker là gì?');
+});
+
+test('personal_finance attaches financial snapshot and honors aiRedactPii', async t => {
+  const original = globalThis.fetch;
+  t.after(() => { globalThis.fetch = original; });
+
+  let capturedBody: any = null;
+  globalThis.fetch = async (_url, init) => {
+    capturedBody = JSON.parse(String(init?.body || '{}'));
+    return new Response(
+      JSON.stringify({ candidates: [{ content: { parts: [{ text: 'Tổng tiền khả dụng của bạn là 12.900.678 ₫.' }] } }] }),
+      { status: 200 }
+    );
+  };
+
+  const res = await processAiMessage(
+    'Tháng này tôi còn bao nhiêu tiền?',
+    accounts,
+    categories,
+    { cloudApiBaseUrl: 'https://ltmsav-api.example.com', cloudToken: 'tok', aiUseProxy: true, aiRedactPii: true } as any,
+    { transactions: [], budgets: [], debts: [] }
+  );
+
+  assert.equal(res.mode, 'personal_finance');
+  assert.equal(res.usedFinancialContext, true);
+  assert.ok(capturedBody.context);
+  assert.equal(capturedBody.context.accounts[0].name, 'Tài khoản #1');
+  assert.equal(capturedBody.context.liquidCashVnd, 12900678);
+});

@@ -1,0 +1,100 @@
+import type { AiIntentMode } from '../types';
+import { fold, mentionedAccounts, moneyValues } from './aiFinancial';
+
+/**
+ * General financial/knowledge questions that should stay in general_chat
+ * and NEVER trigger injecting the user's private financial data.
+ */
+const GENERAL_KNOWLEDGE_PATTERN =
+  /\b(la gi|hoat dong nhu the nao|hoat dong the nao|co nghia la gi|dinh nghia|giai thich|phan biet|so sanh giua|cong thuc tinh|cach tinh|nguyen ly|tai sao gia vang|tai sao chung khoan|tai sao co lam phat|the gioi)\b/;
+
+/**
+ * Pronouns or time frames indicating the user is asking about THEIR own data.
+ */
+const PERSONAL_OWNER_PATTERN =
+  /\b(cua toi|cua minh|toi|minh|em|anh|chi|thang nay|tuan nay|hom nay|nam nay|thang truoc|tuan truoc|quy nay)\b/;
+
+/**
+ * Personal finance nouns/metrics.
+ */
+const PERSONAL_FINANCE_TERM_PATTERN =
+  /\b(so du|con bao nhieu|con lai bao nhieu|da chi|chi bao nhieu|tieu bao nhieu|chi gi|mua gi|chi tieu|da thu|thu bao nhieu|thu nhap|tong tien|tong tai san|tai san rong|tai san|no ngan|no cua|dang no|khoan no|no bao nhieu|cho vay|ai no|ngan sach|han muc|the tin dung|sap den han|dao han|vi cua|tai khoan|tiet kiem|danh muc dau tu|co phieu|trai phieu|vang cua|danh muc|bao cao chi tieu|thong ke chi tieu|dong tien|thang du|co nen mua|du tien mua|kha nang mua|tinh hinh tai chinh|suc khoe tai chinh|canh bao chi tieu|ke hoach tra no|tra no)\b/;
+
+/**
+ * Strong standalone phrases that unambiguously query personal finance data.
+ */
+const EXPLICIT_PERSONAL_QUERY_PATTERN =
+  /\b(tinh hinh tai chinh|suc khoe tai chinh|canh bao chi tieu|bao cao chi tieu|thong ke chi tieu|tong tai san|tai san rong|so du|ngan sach|han muc the|the tin dung|vuot ngan sach|so sanh chi tieu|chi tieu thang|thu nhap thang|da chi bao nhieu|chi bao nhieu|tieu bao nhieu|da thu bao nhieu|thu bao nhieu|toi con bao nhieu|minh con bao nhieu|ke hoach tra no|co nen mua)\b/;
+
+/**
+ * Verbs/nouns that suggest a quick transaction posting command.
+ */
+const TRANSACTION_VERB_PATTERN =
+  /\b(an|uong|cafe|ca phe|com|pho|bun|tra sua|banh|xang|do xang|grab|taxi|gui xe|sua xe|mua|chi|tra tien|thanh toan|dong tien|tieu|nhan|luong|thuong|hoan tien|cashback|ban do|tien lai|chuyen|rut|nap|gui tiet kiem|cho .+ (?:vay|muon)|tra no|thanh toan no|tien dien|tien nuoc|tien nha|wifi|internet|thuoc|hoc phi|shopee|lazada)\b/;
+
+/**
+ * Signals that the message is a question or hypothetical rather than a posted command.
+ */
+const QUESTION_OR_HYPOTHETICAL_PATTERN =
+  /\?|(\b(bao nhieu|la gi|nhu the nao|the nao|tai sao|vi sao|co nen|co du|duoc khong|khong nhi|goi y|tu van|phan tich|so sanh|gia su|neu|du dinh|se |sap |muon mua|khong|chua|dung|huy|nhac toi|sua lai|doi lai|thay vi)\b)/;
+
+/**
+ * Pure, deterministic 3-mode router (0ms, zero extra tokens, privacy-by-default).
+ *
+ * - `general_chat`: normal Gemini-like chat; NO personal financial data sent.
+ * - `personal_finance`: user asks about their own finances; attach snapshot.
+ * - `transaction_command`: user is posting an expense/income/transfer/lend draft.
+ */
+export function classifyAiIntent(
+  message: string,
+  accountNames: string[] = []
+): AiIntentMode {
+  const raw = (message || '').trim();
+  if (!raw) return 'general_chat';
+
+  const s = fold(raw);
+  const values = moneyValues(raw);
+  const mentions = mentionedAccounts(raw, accountNames);
+  const isQuestionOrHypothetical = QUESTION_OR_HYPOTHETICAL_PATTERN.test(s);
+
+  // 1. Explicit personal finance advisory / query phrases always go to personal_finance
+  //    (unless it's clearly a pure textbook definition without personal owner context).
+  const hasOwner = PERSONAL_OWNER_PATTERN.test(s);
+  const hasFinanceTerm = PERSONAL_FINANCE_TERM_PATTERN.test(s);
+  const hasExplicitPersonalQuery = EXPLICIT_PERSONAL_QUERY_PATTERN.test(s);
+  const isGeneralKnowledge = GENERAL_KNOWLEDGE_PATTERN.test(s) && !hasOwner && mentions.length === 0;
+
+  if (isGeneralKnowledge) {
+    return 'general_chat';
+  }
+
+  // Questions mentioning a real user account name + finance question (or asking balance/status)
+  if (mentions.length > 0 && (isQuestionOrHypothetical || hasFinanceTerm)) {
+    // Special case: "mua laptop 20tr bang VCB co nen khong?" -> personal_finance
+    return 'personal_finance';
+  }
+
+  // 2. Quick transaction command: has explicit money, a transaction verb, and is NOT a question/hypothetical.
+  if (values.length >= 1 && TRANSACTION_VERB_PATTERN.test(s) && !isQuestionOrHypothetical) {
+    return 'transaction_command';
+  }
+
+  // Also catch explicit non-money commands like "an trua" only if it is very short?
+  // No — keep short general chat safe; only route explicit transaction drafts with money or account transfer.
+  if (
+    !isQuestionOrHypothetical &&
+    /\b(chuyen|rut|nap)\b/.test(s) &&
+    mentions.length >= 2 &&
+    values.length >= 1
+  ) {
+    return 'transaction_command';
+  }
+
+  // 3. Personal finance query: either explicit standalone phrase OR owner + finance term
+  if (hasExplicitPersonalQuery || (hasOwner && hasFinanceTerm)) {
+    return 'personal_finance';
+  }
+
+  // 4. Default: completely natural Gemini-style general chat (NO financial data sent!)
+  return 'general_chat';
+}

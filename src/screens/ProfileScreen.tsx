@@ -11,10 +11,17 @@ import {
   ShieldCheck,
   ChevronRight,
   Fingerprint,
+  ArrowDownToLine,
+  Heart,
+  Info,
+  Copy,
+  Check,
+  Mail,
 } from 'lucide-react';
 import { AppSettings, Category, CategoryActions } from '../types';
 import { CloudProfileSection } from '../components/CloudProfileSection';
 import { CategoryManager } from '../components/CategoryManager';
+import { checkAppUpdate, AppUpdateInfo } from '../services/updateManager';
 import { GlassButton, GlassPanel, Row, SectionLabel, Sheet } from '../ui/glass';
 import release from '../../release.json';
 
@@ -50,11 +57,46 @@ export const ProfileScreen: React.FC<ProfileScreenProps> = ({
   const [aiSheet, setAiSheet] = useState(false);
   const [catSheet, setCatSheet] = useState(false);
   const [pinSheet, setPinSheet] = useState(false);
+  const [supportSheet, setSupportSheet] = useState(false);
+  const [supportCopied, setSupportCopied] = useState(false);
+  const [otaChecking, setOtaChecking] = useState(false);
+  const [otaStatus, setOtaStatus] = useState('');
+  const [otaInfo, setOtaInfo] = useState<AppUpdateInfo | null>(null);
+  const [otaSheet, setOtaSheet] = useState(false);
 
   const [geminiKey, setGeminiKey] = useState(settings.geminiApiKey || '');
   const [serverUrl, setServerUrl] = useState(settings.customServerUrl || '');
   const [pinInput, setPinInput] = useState(settings.pinCode || '');
   const [biometricEnabled, setBiometricEnabled] = useState(!!settings.biometricEnabled);
+
+  const handleCheckOta = async () => {
+    if (otaChecking) return;
+    try {
+      setOtaChecking(true);
+      setOtaStatus('Đang kiểm tra phiên bản mới...');
+      const info = await checkAppUpdate(release.versionName);
+      setOtaInfo(info);
+      if (info.isUpdateAvailable) {
+        setOtaStatus(`Đã có bản mới v${info.latestVersion}!`);
+        setOtaSheet(true);
+      } else {
+        setOtaStatus(`Bạn đang dùng phiên bản mới nhất (v${release.versionName})`);
+        onToast('Bạn đang dùng phiên bản mới nhất.');
+      }
+    } catch {
+      setOtaStatus('Không thể kết nối máy chủ cập nhật.');
+      onToast('Không thể kết nối máy chủ cập nhật.');
+    } finally {
+      setOtaChecking(false);
+    }
+  };
+
+  const handleCopyBankAccount = () => {
+    navigator.clipboard?.writeText('4444444790');
+    setSupportCopied(true);
+    onToast('Đã sao chép số tài khoản 4444444790');
+    setTimeout(() => setSupportCopied(false), 1800);
+  };
 
   useEffect(() => {
     setGeminiKey(settings.geminiApiKey || '');
@@ -180,6 +222,100 @@ export const ProfileScreen: React.FC<ProfileScreenProps> = ({
           />
         </GlassPanel>
       </div>
+
+      {/* Group 3: OTA Update, Donate & Author */}
+      <div>
+        <SectionLabel>Thông tin & Cập nhật</SectionLabel>
+        <GlassPanel divided>
+          <Row
+            onClick={() => void handleCheckOta()}
+            icon={<ArrowDownToLine size={18} style={{ color: 'var(--accent)' }} />}
+            title="Kiểm tra cập nhật (OTA)"
+            subtitle={otaStatus || `Phiên bản hiện tại v${release.versionName}`}
+            trailing={
+              <span className="text-[11px] font-semibold px-2.5 py-1 rounded-full bg-[var(--glass-control)] border border-[var(--glass-border)] text-[var(--fg-muted)]">
+                {otaChecking ? 'Đang check...' : `v${release.versionName}`}
+              </span>
+            }
+          />
+          <Row
+            onClick={() => {
+              setSupportCopied(false);
+              setSupportSheet(true);
+            }}
+            icon={<Heart size={18} style={{ color: '#f43f5e' }} />}
+            title="Ủng hộ tác giả"
+            subtitle="Mời tác giả một ly cà phê ☕"
+            trailing={<ChevronRight size={16} className="text-[var(--fg-muted)]" />}
+          />
+          <Row
+            onClick={() => {
+              window.location.href = 'mailto:tranlocbtr99@gmail.com';
+            }}
+            icon={<Info size={18} style={{ color: 'var(--income)' }} />}
+            title="Tác giả & Bản quyền"
+            subtitle="Designed by LocTM · © 2026 LTMsav"
+            trailing={<Mail size={16} className="text-[var(--fg-muted)]" />}
+          />
+        </GlassPanel>
+      </div>
+
+      {/* OTA Update Sheet */}
+      <Sheet open={otaSheet} title="Cập nhật ứng dụng (OTA)" onClose={() => setOtaSheet(false)}>
+        <div className="space-y-3">
+          <div className="flex items-center justify-between px-3 py-2.5 rounded-2xl bg-[var(--glass-well)] border border-[var(--glass-border-outer)] text-[13px]">
+            <span className="text-[var(--fg-muted)]">Phiên bản mới</span>
+            <span className="font-bold text-[var(--accent)]">v{otaInfo?.latestVersion}</span>
+          </div>
+          <div className="px-3 py-2.5 rounded-2xl bg-[var(--glass-well)] border border-[var(--glass-border-outer)] text-[12.5px] text-[var(--fg)] whitespace-pre-line max-h-48 overflow-y-auto leading-relaxed">
+            {otaInfo?.releaseNotes || 'Phiên bản mới với nhiều cải tiến và sửa lỗi.'}
+          </div>
+          <GlassButton
+            variant="primary"
+            className="w-full"
+            onClick={() => {
+              if (otaInfo?.downloadUrl) {
+                window.open(otaInfo.downloadUrl, '_blank');
+              }
+              setOtaSheet(false);
+            }}
+          >
+            <ArrowDownToLine size={16} /> Tải bản cập nhật APK
+          </GlassButton>
+        </div>
+      </Sheet>
+
+      {/* Support Author Sheet */}
+      <Sheet open={supportSheet} title="Ủng hộ tác giả" onClose={() => setSupportSheet(false)}>
+        <div className="space-y-3">
+          <p className="text-[13px] text-[var(--fg-muted)] leading-relaxed">
+            Nếu ứng dụng hữu ích, bạn có thể ủng hộ tác giả qua tài khoản dưới đây. Cảm ơn bạn rất nhiều!
+          </p>
+          <div className="space-y-2">
+            <div className="px-3.5 py-2.5 rounded-2xl bg-[var(--glass-well)] border border-[var(--glass-border-outer)]">
+              <span className="text-[11px] text-[var(--fg-muted)] block">Ngân hàng</span>
+              <span className="text-[13.5px] font-semibold text-[var(--fg)]">Techcombank</span>
+            </div>
+            <div className="px-3.5 py-2.5 rounded-2xl bg-[var(--glass-well)] border border-[var(--glass-border-outer)]">
+              <span className="text-[11px] text-[var(--fg-muted)] block">Chủ tài khoản</span>
+              <span className="text-[13.5px] font-semibold text-[var(--fg)]">Tran Minh Loc</span>
+            </div>
+            <div className="flex items-center justify-between gap-2 px-3.5 py-2.5 rounded-2xl bg-emerald-500/10 border border-emerald-500/30">
+              <div className="min-w-0">
+                <span className="text-[11px] text-emerald-600 dark:text-emerald-400 block">Số tài khoản</span>
+                <span className="text-[15px] font-extrabold text-[var(--fg)] tabular-nums">4444444790</span>
+              </div>
+              <GlassButton size="sm" variant="primary" onClick={handleCopyBankAccount}>
+                {supportCopied ? <Check size={14} /> : <Copy size={14} />}
+                <span>{supportCopied ? 'Đã sao chép' : 'Sao chép'}</span>
+              </GlassButton>
+            </div>
+          </div>
+          <p className="text-[11.5px] text-center text-[var(--fg-muted)]">
+            Cảm ơn sự ủng hộ của bạn cho LTMsav!
+          </p>
+        </div>
+      </Sheet>
 
       {/* AI Config Sheet */}
       <Sheet open={aiSheet} title="Cấu hình Gemini AI" onClose={() => setAiSheet(false)}>

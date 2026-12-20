@@ -242,8 +242,17 @@ export interface AiParsedCommand {
   person?: string | null;
 }
 
+export type AiIntentMode = 'general_chat' | 'personal_finance' | 'transaction_command';
+
+export interface AiChatTurn {
+  role: 'user' | 'model';
+  text: string;
+}
+
 export interface AiChatResponse {
   intent: string;
+  mode?: AiIntentMode;
+  usedFinancialContext?: boolean;
   needs_confirmation: boolean;
   clarification_question?: string | null;
   clarification_options?: string[];

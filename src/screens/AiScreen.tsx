@@ -1,15 +1,60 @@
-import React, { useMemo, useState } from 'react';
-import { Send, Sparkles, Check, X, ShoppingBag } from 'lucide-react';
-import { Account, AiParsedCommand, AppSettings, Budget, Category, DebtOrLoan, InvestmentHolding, RecurringRule, Transaction } from '../types';
+import React, { useEffect, useMemo, useRef, useState } from 'react';
+import {
+  Send,
+  Sparkles,
+  Check,
+  X,
+  ShoppingBag,
+  SquarePen,
+  Copy,
+  Lock,
+} from 'lucide-react';
+import {
+  Account,
+  AiChatTurn,
+  AiParsedCommand,
+  AppSettings,
+  Budget,
+  Category,
+  DebtOrLoan,
+  InvestmentHolding,
+  RecurringRule,
+  Transaction,
+} from '../types';
 import { processAiMessage } from '../services/aiParser';
 import { simulatePurchase } from '../services/simulationEngine';
 import { GlassButton, GlassPanel, GlassTabs, formatVnd } from '../ui/glass';
+import { MarkdownText } from '../ui/MarkdownText';
+
+const CHAT_STORAGE_KEY = 'ltmsav_ai_chat_history';
+const MAX_SAVED_MESSAGES = 30;
 
 interface AiMessage {
   id: string;
   role: 'user' | 'assistant';
   text: string;
   commands?: AiParsedCommand[];
+  usedFinancialContext?: boolean;
+}
+
+const WELCOME_MESSAGE: AiMessage = {
+  id: 'welcome',
+  role: 'assistant',
+  text: 'Xin chào! Mình là trợ lý AI của **LTMsav**.\n\nBạn có thể trò chuyện tự nhiên về mọi chủ đề giống Gemini. Mình **chỉ sử dụng dữ liệu tài chính cá nhân** khi bạn hỏi trực tiếp về ví, chi tiêu, ngân sách hoặc nợ của bạn — hoặc ghi nhanh giao dịch (VD: *"Ăn trưa 45k tiền mặt"*).',
+};
+
+function loadSavedMessages(): AiMessage[] {
+  try {
+    const raw = localStorage.getItem(CHAT_STORAGE_KEY);
+    if (!raw) return [WELCOME_MESSAGE];
+    const parsed = JSON.parse(raw);
+    if (Array.isArray(parsed) && parsed.length > 0) {
+      return parsed.slice(-MAX_SAVED_MESSAGES);
+    }
+  } catch {
+    /* ignore corrupted cache */
+  }
+  return [WELCOME_MESSAGE];
 }
 
 interface AiScreenProps {
@@ -26,10 +71,10 @@ interface AiScreenProps {
 }
 
 const QUICK_PROMPTS = [
-  'Ăn trưa 45k bằng tiền mặt',
-  'Cafe 35k từ MB bank',
-  'Nhận lương 8tr vào MB bank',
+  'Hôm nay nên nấu món gì nhanh gọn?',
+  'Lãi suất kép hoạt động thế nào?',
   'Tháng này tôi chi bao nhiêu?',
+  'Ăn trưa 45k bằng tiền mặt',
 ];
 
 export const AiScreen: React.FC<AiScreenProps> = ({
@@ -38,6 +83,8 @@ export const AiScreen: React.FC<AiScreenProps> = ({
   categories,
   debts,
   budgets,
+  investments,
+  recurringRules,
   settings,
   onAddTransaction,
   onToast,
@@ -45,13 +92,9 @@ export const AiScreen: React.FC<AiScreenProps> = ({
   const [sub, setSub] = useState<'chat' | 'sim'>('chat');
   const [input, setInput] = useState('');
   const [busy, setBusy] = useState(false);
-  const [messages, setMessages] = useState<AiMessage[]>([
-    {
-      id: 'welcome',
-      role: 'assistant',
-      text: 'Xin chào! Nhắn tự nhiên để ghi nhanh thu chi (VD: "Ăn sáng 35k tiền mặt") hoặc hỏi tình hình tài chính của bạn.',
-    },
-  ]);
+  const [copiedId, setCopiedId] = useState<string | null>(null);
+  const [messages, setMessages] = useState<AiMessage[]>(loadSavedMessages);
+  const endRef = useRef<HTMLDivElement>(null);
 
   // Purchase simulator state
   const [itemName, setItemName] = useState('Điện thoại mới');
@@ -59,6 +102,34 @@ export const AiScreen: React.FC<AiScreenProps> = ({
   const [downStr, setDownStr] = useState('3000000');
   const [months, setMonths] = useState(6);
   const [rateStr, setRateStr] = useState('0');
+
+  useEffect(() => {
+    try {
+      const toSave = messages.slice(-MAX_SAVED_MESSAGES).map(m => ({
+        id: m.id,
+        role: m.role,
+        text: m.text,
+        usedFinancialContext: m.usedFinancialContext,
+      }));
+      localStorage.setItem(CHAT_STORAGE_KEY, JSON.stringify(toSave));
+    } catch {
+      /* ignore quota errors */
+    }
+  }, [messages]);
+
+  useEffect(() => {
+    if (sub === 'chat') {
+      endRef.current?.scrollIntoView({ behavior: 'smooth', block: 'end' });
+    }
+  }, [messages, busy, sub]);
+
+  const providerBadge = useMemo(() => {
+    const hasCloud = Boolean(settings.cloudApiBaseUrl?.trim() && settings.cloudToken?.trim());
+    const hasKey = Boolean(settings.geminiApiKey?.trim());
+    if (hasCloud && (settings.aiUseProxy || !hasKey)) return 'Cloud AI';
+    if (hasKey) return 'Gemini API';
+    return 'Offline AI';
+  }, [settings.cloudApiBaseUrl, settings.cloudToken, settings.geminiApiKey, settings.aiUseProxy]);
 
   const liquidCash = useMemo(
     () => accounts.filter(a => !a.deletedAt && a.type !== 'savings' && a.balance > 0).reduce((s, a) => s + a.balance, 0),
@@ -86,33 +157,69 @@ export const AiScreen: React.FC<AiScreenProps> = ({
     return simulatePurchase(itemName || 'Món đồ', price, liquidCash, monthlySurplus, months, down, rate);
   }, [itemName, priceStr, downStr, months, rateStr, liquidCash, monthlySurplus]);
 
+  const startNewChat = () => {
+    setMessages([WELCOME_MESSAGE]);
+    try {
+      localStorage.removeItem(CHAT_STORAGE_KEY);
+    } catch {
+      /* ignore */
+    }
+    onToast('Đã bắt đầu cuộc trò chuyện mới.');
+  };
+
+  const copyMessage = (id: string, text: string) => {
+    navigator.clipboard?.writeText(text);
+    setCopiedId(id);
+    onToast('Đã sao chép câu trả lời.');
+    setTimeout(() => setCopiedId(prev => (prev === id ? null : prev)), 1500);
+  };
+
   const sendMessage = async (textRaw?: string) => {
     const text = (textRaw ?? input).trim();
     if (!text || busy) return;
     setInput('');
+
+    // Build clean multi-turn history (exclude welcome banner & draft cards).
+    const history: AiChatTurn[] = messages
+      .filter(m => m.id !== 'welcome' && !m.commands?.length)
+      .slice(-12)
+      .map(m => ({
+        role: m.role === 'assistant' ? 'model' : 'user',
+        text: m.text,
+      }));
+
     const userMsg: AiMessage = { id: `u_${Date.now()}`, role: 'user', text };
     setMessages(prev => [...prev, userMsg]);
     setBusy(true);
+
     try {
       const res = await processAiMessage(text, accounts, categories, settings, {
         debts,
         budgets,
         transactions,
+        investments,
+        recurringRules,
+        history,
       });
-      const replyText = res.answer || res.clarification_question || res.analysis || 'Đã phân tích yêu cầu của bạn.';
+      const replyText = res.answer || res.clarification_question || res.analysis || 'Đã xử lý yêu cầu của bạn.';
       setMessages(prev => [
         ...prev,
         {
           id: `a_${Date.now()}`,
           role: 'assistant',
           text: replyText,
+          usedFinancialContext: Boolean(res.usedFinancialContext),
           commands: res.commands && res.commands.length > 0 ? res.commands : undefined,
         },
       ]);
     } catch {
       setMessages(prev => [
         ...prev,
-        { id: `e_${Date.now()}`, role: 'assistant', text: 'Không kết nối được AI lúc này. Hãy thử lại sau.' },
+        {
+          id: `e_${Date.now()}`,
+          role: 'assistant',
+          text: 'Không kết nối được AI lúc này. Hãy kiểm tra mạng hoặc thử lại sau.',
+        },
       ]);
     } finally {
       setBusy(false);
@@ -179,11 +286,25 @@ export const AiScreen: React.FC<AiScreenProps> = ({
 
   return (
     <div className="space-y-4 lg-enter">
-      <div className="flex items-center justify-between pt-1">
+      <div className="flex items-center justify-between pt-1 gap-2">
         <h1 className="text-[26px] font-bold tracking-[-0.03em] text-[var(--fg)]">Trợ lý AI</h1>
-        <span className="text-[11px] font-semibold px-2.5 py-1 rounded-full bg-[var(--glass-control)] border border-[var(--glass-border)] text-[var(--fg-muted)]">
-          {settings.geminiApiKey ? 'Gemini API' : 'Offline AI'}
-        </span>
+        <div className="flex items-center gap-1.5">
+          <span className="text-[11px] font-semibold px-2.5 py-1 rounded-full bg-[var(--glass-control)] border border-[var(--glass-border)] text-[var(--fg-muted)]">
+            {providerBadge}
+          </span>
+          {sub === 'chat' && (
+            <button
+              type="button"
+              onClick={startNewChat}
+              title="Cuộc trò chuyện mới"
+              aria-label="Cuộc trò chuyện mới"
+              className="lg-orb"
+              style={{ width: 32, height: 32 }}
+            >
+              <SquarePen size={14} />
+            </button>
+          )}
+        </div>
       </div>
 
       <GlassTabs
@@ -215,16 +336,36 @@ export const AiScreen: React.FC<AiScreenProps> = ({
           {/* Chat Feed */}
           <div className="space-y-2.5">
             {messages.map(m => (
-              <div key={m.id} className={`flex flex-col ${m.role === 'user' ? 'items-end' : 'items-start'} gap-2`}>
+              <div key={m.id} className={`flex flex-col ${m.role === 'user' ? 'items-end' : 'items-start'} gap-1.5`}>
                 <div
-                  className={`max-w-[88%] px-4 py-3 rounded-[22px] text-[13.5px] leading-relaxed ${
-                    m.role === 'user'
-                      ? 'lg-btn-primary text-white'
-                      : 'lg-glass text-[var(--fg)]'
+                  className={`max-w-[90%] px-4 py-3 rounded-[22px] text-[13.5px] leading-relaxed ${
+                    m.role === 'user' ? 'lg-btn-primary text-white' : 'lg-glass text-[var(--fg)]'
                   }`}
                 >
-                  {m.text}
+                  {m.role === 'assistant' ? (
+                    <MarkdownText text={m.text} />
+                  ) : (
+                    <span className="whitespace-pre-wrap">{m.text}</span>
+                  )}
                 </div>
+
+                {m.role === 'assistant' && m.id !== 'welcome' && (
+                  <div className="flex items-center gap-2 px-1">
+                    {m.usedFinancialContext && (
+                      <span className="inline-flex items-center gap-1 text-[10.5px] font-medium px-2 py-0.5 rounded-full bg-[var(--glass-control)] border border-[var(--glass-border-outer)] text-[var(--accent)]">
+                        <Lock size={10} /> Đã tham chiếu dữ liệu tài chính
+                      </span>
+                    )}
+                    <button
+                      type="button"
+                      onClick={() => copyMessage(m.id, m.text)}
+                      className="inline-flex items-center gap-1 text-[10.5px] text-[var(--fg-muted)] hover:text-[var(--fg)] transition"
+                    >
+                      {copiedId === m.id ? <Check size={11} /> : <Copy size={11} />}
+                      <span>{copiedId === m.id ? 'Đã chép' : 'Sao chép'}</span>
+                    </button>
+                  </div>
+                )}
 
                 {m.commands && m.commands.length > 0 && (
                   <div className="w-full space-y-2">
@@ -243,7 +384,8 @@ export const AiScreen: React.FC<AiScreenProps> = ({
                             className="text-[15px] font-extrabold tabular-nums shrink-0"
                             style={{ color: cmd.kind === 'income' ? 'var(--income)' : 'var(--expense)' }}
                           >
-                            {cmd.kind === 'income' ? '+' : '−'}{formatVnd(cmd.amount)}
+                            {cmd.kind === 'income' ? '+' : '−'}
+                            {formatVnd(cmd.amount)}
                           </div>
                         </div>
                         <div className="flex gap-2 justify-end">
@@ -260,17 +402,31 @@ export const AiScreen: React.FC<AiScreenProps> = ({
                 )}
               </div>
             ))}
+
+            {busy && (
+              <div className="flex items-start">
+                <div className="lg-glass px-4 py-3 rounded-[22px] inline-flex items-center gap-1.5">
+                  <span className="w-2 h-2 rounded-full bg-[var(--accent)] animate-pulse" />
+                  <span className="w-2 h-2 rounded-full bg-[var(--accent)] animate-pulse [animation-delay:150ms]" />
+                  <span className="w-2 h-2 rounded-full bg-[var(--accent)] animate-pulse [animation-delay:300ms]" />
+                </div>
+              </div>
+            )}
+            <div ref={endRef} />
           </div>
 
           {/* Glass Composer */}
           <form
-            onSubmit={e => { e.preventDefault(); void sendMessage(); }}
+            onSubmit={e => {
+              e.preventDefault();
+              void sendMessage();
+            }}
             className="flex items-center gap-2 pt-1"
           >
             <input
               value={input}
               onChange={e => setInput(e.target.value)}
-              placeholder="Nhắn thu chi hoặc hỏi trợ lý..."
+              placeholder="Hỏi bất cứ điều gì hoặc ghi thu chi..."
               className="lg-input flex-1"
               style={{ borderRadius: 999 }}
             />
@@ -299,7 +455,11 @@ export const AiScreen: React.FC<AiScreenProps> = ({
             </div>
             <div className="grid grid-cols-2 gap-2">
               <select value={months} onChange={e => setMonths(Number(e.target.value))} className="lg-input">
-                {[3, 6, 9, 12, 18, 24].map(m => <option key={m} value={m}>Trả góp {m} tháng</option>)}
+                {[3, 6, 9, 12, 18, 24].map(m => (
+                  <option key={m} value={m}>
+                    Trả góp {m} tháng
+                  </option>
+                ))}
               </select>
               <input value={rateStr} onChange={e => setRateStr(e.target.value)} inputMode="decimal" placeholder="Lãi suất %/năm" className="lg-input" />
             </div>
@@ -315,7 +475,13 @@ export const AiScreen: React.FC<AiScreenProps> = ({
                 <GlassPanel key={opt.type} padded className="space-y-1">
                   <div className="flex items-center justify-between gap-2">
                     <span className="text-[14px] font-bold text-[var(--fg)]">{opt.optionName}</span>
-                    <span className={`text-[11px] font-semibold px-2 py-0.5 rounded-full ${opt.isAffordable ? 'bg-emerald-500/15 text-emerald-600 dark:text-emerald-400' : 'bg-rose-500/15 text-rose-600 dark:text-rose-400'}`}>
+                    <span
+                      className={`text-[11px] font-semibold px-2 py-0.5 rounded-full ${
+                        opt.isAffordable
+                          ? 'bg-emerald-500/15 text-emerald-600 dark:text-emerald-400'
+                          : 'bg-rose-500/15 text-rose-600 dark:text-rose-400'
+                      }`}
+                    >
                       {opt.isAffordable ? 'Khả thi' : 'Rủi ro cao'}
                     </span>
                   </div>
