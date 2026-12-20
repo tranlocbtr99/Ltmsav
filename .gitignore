@@ -15,3 +15,5 @@ build-output/
 tools/
 
 ui-proof/
+
+.idea/

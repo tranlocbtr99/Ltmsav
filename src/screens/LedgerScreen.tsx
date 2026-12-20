@@ -1,0 +1,305 @@
+import React, { useMemo, useState } from 'react';
+import { Plus, ReceiptText, Search, PieChart, X } from 'lucide-react';
+import { Account, Category, PendingBankTx, Transaction } from '../types';
+import { DynamicIcon } from '../components/DynamicIcon';
+import { PendingInboxPanel } from '../components/PendingInboxPanel';
+import { EmptyState, GlassButton, GlassPanel, GlassTabs, Row, SectionLabel, formatCompact, formatVnd } from '../ui/glass';
+
+export type LedgerTab = 'history' | 'pending' | 'reports';
+
+interface LedgerScreenProps {
+  tab: LedgerTab;
+  onTabChange: (t: LedgerTab) => void;
+  accountFilter?: string;
+  onAccountFilterChange?: (accountId: string) => void;
+  transactions: Transaction[];
+  accounts: Account[];
+  categories: Category[];
+  pendingBankTxs: PendingBankTx[];
+  captureEnabled: boolean;
+  onToggleCapture: () => void;
+  onOpenNotifSettings: () => void;
+  onSyncBank: () => void;
+  onApprovePending: (item: PendingBankTx) => void;
+  onIgnorePending: (id: string) => void;
+  onClearResolved: () => void;
+  onSelectTx: (tx: Transaction) => void;
+  onOpenAdd: () => void;
+}
+
+export const LedgerScreen: React.FC<LedgerScreenProps> = ({
+  tab,
+  onTabChange,
+  accountFilter = 'all',
+  onAccountFilterChange,
+  transactions,
+  accounts,
+  categories,
+  pendingBankTxs,
+  captureEnabled,
+  onToggleCapture,
+  onOpenNotifSettings,
+  onSyncBank,
+  onApprovePending,
+  onIgnorePending,
+  onClearResolved,
+  onSelectTx,
+  onOpenAdd,
+}) => {
+  const [query, setQuery] = useState('');
+  const [typeFilter, setTypeFilter] = useState<'all' | 'expense' | 'income' | 'transfer'>('all');
+  const [reportMonth, setReportMonth] = useState(() => {
+    const n = new Date();
+    return `${n.getFullYear()}-${String(n.getMonth() + 1).padStart(2, '0')}`;
+  });
+
+  const pendingCount = pendingBankTxs.filter(i => i.status === 'pending').length;
+  const catMap = useMemo(() => new Map(categories.map(c => [c.id, c])), [categories]);
+  const accMap = useMemo(() => new Map(accounts.map(a => [a.id, a])), [accounts]);
+
+  const grouped = useMemo(() => {
+    const q = query.trim().toLowerCase();
+    const list = transactions
+      .filter(tx => !tx.deletedAt)
+      .filter(tx => (accountFilter === 'all' ? true : tx.accountId === accountFilter || tx.targetAccountId === accountFilter))
+      .filter(tx => (typeFilter === 'all' ? true : tx.type === typeFilter))
+      .filter(tx => {
+        if (!q) return true;
+        const cat = catMap.get(tx.categoryId)?.name?.toLowerCase() || '';
+        const acc = accMap.get(tx.accountId)?.name?.toLowerCase() || '';
+        return (tx.description || '').toLowerCase().includes(q) || cat.includes(q) || acc.includes(q);
+      })
+      .sort((a, b) => b.date.localeCompare(a.date));
+
+    const map = new Map<string, Transaction[]>();
+    for (const tx of list) {
+      const key = tx.date.slice(0, 10);
+      const arr = map.get(key) || [];
+      arr.push(tx);
+      map.set(key, arr);
+    }
+    return [...map.entries()];
+  }, [transactions, query, typeFilter, accountFilter, catMap, accMap]);
+
+  const report = useMemo(() => {
+    let income = 0;
+    let expense = 0;
+    const byCat = new Map<string, number>();
+    for (const tx of transactions) {
+      if (tx.deletedAt || !tx.date.startsWith(reportMonth)) continue;
+      if (tx.type === 'income') income += tx.amount;
+      else if (tx.type === 'expense') {
+        expense += tx.amount;
+        byCat.set(tx.categoryId, (byCat.get(tx.categoryId) || 0) + tx.amount);
+      }
+    }
+    const items = [...byCat.entries()]
+      .sort((a, b) => b[1] - a[1])
+      .map(([id, amount]) => ({
+        id,
+        cat: catMap.get(id),
+        amount,
+        pct: expense > 0 ? Math.round((amount / expense) * 100) : 0,
+      }));
+    return { income, expense, net: income - expense, items };
+  }, [transactions, reportMonth, catMap]);
+
+  return (
+    <div className="space-y-4 lg-enter">
+      <div className="flex items-center justify-between pt-1">
+        <h1 className="text-[26px] font-bold tracking-[-0.03em] text-[var(--fg)]">Sổ cái</h1>
+        <GlassButton variant="primary" size="sm" onClick={onOpenAdd}>
+          <Plus size={15} /> Thêm
+        </GlassButton>
+      </div>
+
+      <GlassTabs<LedgerTab>
+        ariaLabel="Phân mục sổ cái"
+        value={tab}
+        onChange={onTabChange}
+        options={[
+          { value: 'history', label: 'Giao dịch' },
+          { value: 'pending', label: pendingCount > 0 ? `Chờ duyệt (${pendingCount})` : 'Chờ duyệt' },
+          { value: 'reports', label: 'Báo cáo' },
+        ]}
+      />
+
+      {tab === 'history' && (
+        <div className="space-y-3">
+          <div className="relative">
+            <Search size={16} className="absolute left-3.5 top-1/2 -translate-y-1/2 text-[var(--fg-muted)]" />
+            <input
+              value={query}
+              onChange={e => setQuery(e.target.value)}
+              placeholder="Tìm giao dịch, danh mục, ví..."
+              className="lg-input"
+              style={{ paddingLeft: 38, borderRadius: 999 }}
+            />
+          </div>
+          <GlassTabs
+            ariaLabel="Lọc loại giao dịch"
+            value={typeFilter}
+            onChange={setTypeFilter}
+            options={[
+              { value: 'all', label: 'Tất cả' },
+              { value: 'expense', label: 'Chi' },
+              { value: 'income', label: 'Thu' },
+              { value: 'transfer', label: 'Chuyển' },
+            ]}
+          />
+          {accountFilter !== 'all' && (
+            <div className="flex items-center justify-between gap-2 px-3.5 py-2 rounded-full bg-[var(--glass-control)] border border-[var(--glass-border)] text-[12.5px]">
+              <span className="text-[var(--fg)] truncate">
+                Đang lọc ví: <strong>{accMap.get(accountFilter)?.name || 'Tài khoản'}</strong>
+              </span>
+              {onAccountFilterChange && (
+                <button
+                  type="button"
+                  onClick={() => onAccountFilterChange('all')}
+                  aria-label="Xóa lọc ví"
+                  className="inline-flex items-center gap-1 text-[var(--accent)] font-semibold shrink-0"
+                >
+                  <X size={14} /> Bỏ lọc
+                </button>
+              )}
+            </div>
+          )}
+          {grouped.length === 0 ? (
+            <EmptyState
+              icon={<ReceiptText size={20} />}
+              title="Không có giao dịch phù hợp"
+              description="Thử xóa bộ lọc hoặc thêm giao dịch mới."
+              action={<GlassButton variant="primary" size="sm" onClick={onOpenAdd}>Thêm giao dịch</GlassButton>}
+            />
+          ) : (
+            grouped.map(([date, list]) => (
+              <div key={date}>
+                <SectionLabel>{date}</SectionLabel>
+                <GlassPanel divided>
+                  {list.map(tx => {
+                    const cat = catMap.get(tx.categoryId);
+                    const acc = accMap.get(tx.accountId);
+                    const isInc = tx.type === 'income';
+                    const isTr = tx.type === 'transfer';
+                    return (
+                      <Row
+                        key={tx.id}
+                        onClick={() => onSelectTx(tx)}
+                        icon={
+                          <div
+                            className="w-9 h-9 rounded-2xl flex items-center justify-center"
+                            style={{ background: `${cat?.color || '#64748b'}22`, color: cat?.color || '#64748b' }}
+                          >
+                            <DynamicIcon name={cat?.iconName || (isTr ? 'ArrowRightLeft' : 'Receipt')} className="w-4 h-4" />
+                          </div>
+                        }
+                        title={tx.description || cat?.name || 'Giao dịch'}
+                        subtitle={acc?.name || ''}
+                        trailing={
+                          <span
+                            className="text-[14px] font-bold tabular-nums"
+                            style={{ color: isInc ? 'var(--income)' : isTr ? 'var(--fg-muted)' : 'var(--expense)' }}
+                          >
+                            {isInc ? '+' : isTr ? '' : '−'}{new Intl.NumberFormat('vi-VN').format(tx.amount)}
+                          </span>
+                        }
+                      />
+                    );
+                  })}
+                </GlassPanel>
+              </div>
+            ))
+          )}
+        </div>
+      )}
+
+      {tab === 'pending' && (
+        <PendingInboxPanel
+          items={pendingBankTxs}
+          accounts={accounts}
+          categories={categories}
+          captureEnabled={captureEnabled}
+          onToggleCapture={onToggleCapture}
+          onOpenSettings={onOpenNotifSettings}
+          onSyncNow={onSyncBank}
+          onApprove={onApprovePending}
+          onIgnore={onIgnorePending}
+          onClearResolved={onClearResolved}
+        />
+      )}
+
+      {tab === 'reports' && (
+        <div className="space-y-4">
+          <div className="flex items-center justify-between gap-2">
+            <span className="text-[13px] font-semibold text-[var(--fg-muted)]">Tháng thống kê</span>
+            <input
+              type="month"
+              value={reportMonth}
+              onChange={e => setReportMonth(e.target.value)}
+              className="lg-input"
+              style={{ width: 156, height: 38 }}
+            />
+          </div>
+
+          <GlassPanel>
+            <div className="grid grid-cols-3 lg-divide-x text-center">
+              <div className="p-3.5 min-w-0">
+                <p className="text-[11px] text-[var(--fg-muted)]">Thu vào</p>
+                <p
+                  className="text-[13.5px] font-bold tabular-nums mt-0.5 truncate"
+                  style={{ color: 'var(--income)' }}
+                  title={formatVnd(report.income)}
+                >
+                  +{formatCompact(report.income)}
+                </p>
+              </div>
+              <div className="p-3.5 min-w-0">
+                <p className="text-[11px] text-[var(--fg-muted)]">Chi ra</p>
+                <p
+                  className="text-[13.5px] font-bold tabular-nums mt-0.5 truncate"
+                  style={{ color: 'var(--expense)' }}
+                  title={formatVnd(report.expense)}
+                >
+                  −{formatCompact(report.expense)}
+                </p>
+              </div>
+              <div className="p-3.5 min-w-0">
+                <p className="text-[11px] text-[var(--fg-muted)]">Cân đối</p>
+                <p
+                  className="text-[13.5px] font-bold tabular-nums mt-0.5 truncate text-[var(--fg)]"
+                  title={formatVnd(report.net)}
+                >
+                  {report.net >= 0 ? `+${formatCompact(report.net)}` : formatCompact(report.net)}
+                </p>
+              </div>
+            </div>
+          </GlassPanel>
+
+          {report.items.length === 0 ? (
+            <EmptyState icon={<PieChart size={20} />} title="Chưa có chi tiêu trong tháng này" />
+          ) : (
+            <GlassPanel padded className="space-y-3">
+              <h3 className="text-[14px] font-bold text-[var(--fg)]">Cơ cấu chi tiêu</h3>
+              {report.items.map(it => (
+                <div key={it.id} className="space-y-1">
+                  <div className="flex items-center justify-between text-[13px]">
+                    <span className="font-semibold text-[var(--fg)]">{it.cat?.name || 'Khác'}</span>
+                    <span className="tabular-nums font-bold text-[var(--fg)]">
+                      {formatVnd(it.amount)} <span className="text-[11px] font-normal text-[var(--fg-muted)]">({it.pct}%)</span>
+                    </span>
+                  </div>
+                  <div className="h-2 rounded-full bg-[var(--glass-well)] overflow-hidden">
+                    <div
+                      className="h-full rounded-full"
+                      style={{ width: `${Math.max(3, it.pct)}%`, background: it.cat?.color || 'var(--accent)' }}
+                    />
+                  </div>
+                </div>
+              ))}
+            </GlassPanel>
+          )}
+        </div>
+      )}
+    </div>
+  );
+};

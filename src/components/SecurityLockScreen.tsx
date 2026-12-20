@@ -103,10 +103,11 @@ export const SecurityLockScreen: React.FC<SecurityLockScreenProps> = ({
   }, [enteredPin, correctPin]);
 
   return (
-    <div className="silver-security fixed inset-0 z-[80] flex flex-col items-center justify-center gap-4 py-6 px-6 overflow-y-auto bg-gradient-to-b from-slate-950 via-slate-900 to-slate-950 text-white select-none backdrop-blur-xl">
+    <div className="fixed inset-0 z-[80] flex flex-col items-center px-6 pt-safe pb-safe overflow-y-auto bg-gradient-to-b from-slate-950 via-slate-900 to-slate-950 text-white select-none backdrop-blur-xl">
+      <div className="w-full max-w-xs my-auto flex flex-col items-center gap-5 py-6">
       
       {/* Top Branding */}
-      <div className="pt-8 flex flex-col items-center space-y-3">
+      <div className="flex flex-col items-center space-y-3">
         <div className="relative">
           <img src="/logo.png" alt="LTMsav" className="w-20 h-20 rounded-3xl object-contain shadow-2xl shadow-emerald-950 border border-emerald-500/30" />
           <div className="absolute -bottom-1 -right-1 p-1.5 rounded-full bg-slate-900 border border-emerald-500/40 text-emerald-400">
@@ -130,7 +131,7 @@ export const SecurityLockScreen: React.FC<SecurityLockScreenProps> = ({
             {t('unlockHint')}
           </p>
           {errorMessage ? (
-            <p className="text-xs text-rose-400 mt-1 flex items-center justify-center gap-1 animate-in fade-in">
+            <p className="text-xs text-rose-400 mt-1 flex items-center justify-center gap-1 animate-fade-in">
               <AlertCircle className="w-3.5 h-3.5" />
               {errorMessage}
             </p>
@@ -211,6 +212,7 @@ export const SecurityLockScreen: React.FC<SecurityLockScreenProps> = ({
         </div>
       </div>
 
+      </div>
     </div>
   );
 };

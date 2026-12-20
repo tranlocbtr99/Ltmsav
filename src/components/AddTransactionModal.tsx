@@ -112,7 +112,7 @@ export const AddTransactionModal: React.FC<AddTransactionModalProps> = ({
 
 
   return (
-    <div className="transaction-overlay fixed inset-0 z-50 flex items-center justify-center bg-black/60 dark:bg-black/75 backdrop-blur-sm animate-in fade-in duration-200 animate-fade-in">
+    <div className="transaction-overlay fixed inset-0 z-50 flex items-center justify-center bg-black/60 dark:bg-black/75 backdrop-blur-sm animate-fade-in">
       <div ref={dialogRef} role="dialog" aria-modal="true" aria-label={t('addTransactionTitle')} className="transaction-dialog border border-white/90 dark:border-slate-800 shadow-[0_25px_80px_rgba(24,112,209,.25)] overflow-hidden flex flex-col animate-pop-in">
         
         {submitError && <p role="alert" className="p-4 text-rose-700 dark:text-rose-300">{submitError}</p>}

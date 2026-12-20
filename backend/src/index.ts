@@ -1,0 +1,462 @@
+import { ADMIN_PORTAL_HTML, USER_PORTAL_HTML } from './webHtml';
+
+export interface Env {
+  DB: D1Database;
+  ADMIN_SECRET?: string;
+  GEMINI_API_KEY?: string;
+  APP_NAME?: string;
+  MAX_BACKUP_BYTES?: string;
+  AI_DAILY_QUOTA?: string;
+}
+
+interface AuthUser {
+  id: number;
+  username: string;
+  nickname: string;
+  email: string | null;
+  phone: string | null;
+  avatar_url: string | null;
+  recovery_pin_hash: string | null;
+  status: string;
+}
+
+const CORS_HEADERS = {
+  'Access-Control-Allow-Origin': '*',
+  'Access-Control-Allow-Methods': 'GET,POST,PUT,PATCH,DELETE,OPTIONS',
+  'Access-Control-Allow-Headers': 'Content-Type,Authorization,X-Admin-Key',
+};
+
+function json(data: unknown, status = 200): Response {
+  return new Response(JSON.stringify(data), {
+    status,
+    headers: { 'Content-Type': 'application/json; charset=utf-8', ...CORS_HEADERS },
+  });
+}
+
+function html(body: string, status = 200): Response {
+  return new Response(body, {
+    status,
+    headers: { 'Content-Type': 'text/html; charset=utf-8' },
+  });
+}
+
+function toHex(bytes: Uint8Array): string {
+  return [...bytes].map(b => b.toString(16).padStart(2, '0')).join('');
+}
+
+async function sha256Hex(text: string): Promise<string> {
+  const buf = await crypto.subtle.digest('SHA-256', new TextEncoder().encode(text));
+  return toHex(new Uint8Array(buf));
+}
+
+async function hashSecret(secret: string, saltHex: string): Promise<string> {
+  const saltBytes = new Uint8Array(saltHex.match(/.{2}/g)!.map(h => parseInt(h, 16)));
+  const key = await crypto.subtle.importKey('raw', new TextEncoder().encode(secret), 'PBKDF2', false, ['deriveBits']);
+  const bits = await crypto.subtle.deriveBits({ name: 'PBKDF2', salt: saltBytes, iterations: 100_000, hash: 'SHA-256' }, key, 256);
+  return toHex(new Uint8Array(bits));
+}
+
+function randomHex(byteLength = 16): string {
+  return toHex(crypto.getRandomValues(new Uint8Array(byteLength)));
+}
+
+function publicUser(u: AuthUser) {
+  return {
+    id: u.id,
+    username: u.username,
+    nickname: u.nickname,
+    email: u.email,
+    phone: u.phone,
+    avatarUrl: u.avatar_url,
+    hasRecoveryPin: !!u.recovery_pin_hash,
+  };
+}
+
+async function getAuthUser(req: Request, env: Env): Promise<AuthUser | null> {
+  const auth = req.headers.get('Authorization') || '';
+  if (!auth.startsWith('Bearer ')) return null;
+  const rawToken = auth.slice(7).trim();
+  if (!rawToken) return null;
+  const tokenHash = await sha256Hex(rawToken);
+  const now = Date.now();
+  const row = await env.DB.prepare(
+    `SELECT u.id, u.username, u.nickname, u.email, u.phone, u.avatar_url, u.recovery_pin_hash, u.status
+     FROM sessions s JOIN users u ON u.id = s.user_id
+     WHERE s.token_hash = ? AND s.expires_at > ?`
+  ).bind(tokenHash, now).first<AuthUser>();
+  if (!row || row.status !== 'active') return null;
+  return row;
+}
+
+function isAdmin(req: Request, env: Env): boolean {
+  const supplied = req.headers.get('X-Admin-Key') || '';
+  return !!env.ADMIN_SECRET && supplied.length > 0 && supplied === env.ADMIN_SECRET;
+}
+
+async function fetchMarketPrices(url: URL, env: Env) {
+  const includeGold = url.searchParams.get('gold') === '1';
+  const symbols = (url.searchParams.get('symbols') || '')
+    .split(',')
+    .map(s => s.trim().toUpperCase())
+    .filter(s => /^[A-Z0-9._-]{1,12}$/.test(s))
+    .slice(0, 30);
+
+  const now = Date.now();
+  const quotes: Record<string, { symbol: string; priceVnd: number; changePercent?: number; source: string; updatedAt: string }> = {};
+
+  // Gold prices via vang.today (cached 15 minutes in D1)
+  if (includeGold) {
+    const cacheKey = 'gold_vn_all';
+    const GOLD_TTL = 15 * 60 * 1000;
+    const cached = await env.DB.prepare('SELECT payload_json, source, fetched_at FROM market_cache WHERE cache_key = ?')
+      .bind(cacheKey).first<{ payload_json: string; source: string; fetched_at: number }>();
+
+    if (cached && now - cached.fetched_at < GOLD_TTL) {
+      Object.assign(quotes, JSON.parse(cached.payload_json));
+    } else {
+      try {
+        const cfg = await env.DB.prepare("SELECT value FROM app_config WHERE key = 'gold_api_url'").first<{ value: string }>();
+        const api = cfg?.value || 'https://www.vang.today/api/prices';
+        const res = await fetch(api, { headers: { Accept: 'application/json' } });
+        if (res.ok) {
+          const raw = (await res.json()) as { prices?: Record<string, { buy?: number; sell?: number }> };
+          const goldQuotes: Record<string, { symbol: string; priceVnd: number; source: string; updatedAt: string }> = {};
+          const iso = new Date(now).toISOString();
+          if (raw?.prices) {
+            for (const [k, v] of Object.entries(raw.prices)) {
+              const p = Number(v?.sell || v?.buy || 0);
+              if (p > 0) {
+                goldQuotes[k.toUpperCase()] = { symbol: k.toUpperCase(), priceVnd: Math.round(p), source: 'vang.today', updatedAt: iso };
+              }
+            }
+          }
+          if (Object.keys(goldQuotes).length > 0) {
+            await env.DB.prepare(
+              'INSERT INTO market_cache (cache_key, payload_json, source, fetched_at) VALUES (?, ?, ?, ?) ON CONFLICT(cache_key) DO UPDATE SET payload_json=excluded.payload_json, source=excluded.source, fetched_at=excluded.fetched_at'
+            ).bind(cacheKey, JSON.stringify(goldQuotes), 'vang.today', now).run();
+            Object.assign(quotes, goldQuotes);
+          } else if (cached) {
+            Object.assign(quotes, JSON.parse(cached.payload_json));
+          }
+        } else if (cached) {
+          Object.assign(quotes, JSON.parse(cached.payload_json));
+        }
+      } catch {
+        if (cached) Object.assign(quotes, JSON.parse(cached.payload_json));
+      }
+    }
+  }
+
+  // VN stock quotes (cached 5m during trading hours 9-15h VN, else 60m)
+  if (symbols.length > 0) {
+    const vnHour = (new Date(now).getUTCHours() + 7) % 24;
+    const isTradingHours = vnHour >= 9 && vnHour <= 15;
+    const STOCK_TTL = (isTradingHours ? 5 : 60) * 60 * 1000;
+    await Promise.all(
+      symbols.map(async sym => {
+        const ck = `stock_${sym}`;
+        const cached = await env.DB.prepare('SELECT payload_json, fetched_at FROM market_cache WHERE cache_key = ?')
+          .bind(ck).first<{ payload_json: string; fetched_at: number }>();
+        if (cached && now - cached.fetched_at < STOCK_TTL) {
+          quotes[sym] = JSON.parse(cached.payload_json);
+          return;
+        }
+        try {
+          const chartUrl = `https://query1.finance.yahoo.com/v8/finance/chart/${encodeURIComponent(sym)}.VN?interval=1d&range=1d`;
+          const res = await fetch(chartUrl, {
+            headers: { Accept: 'application/json', 'User-Agent': 'LTMsav/1.0' },
+          });
+          if (res.ok) {
+            const raw = (await res.json()) as {
+              chart?: {
+                result?: Array<{
+                  meta?: {
+                    regularMarketPrice?: number;
+                    previousClose?: number;
+                    chartPreviousClose?: number;
+                  };
+                }>;
+              };
+            };
+            const meta = raw?.chart?.result?.[0]?.meta;
+            const price = Number(meta?.regularMarketPrice || 0);
+            if (Number.isFinite(price) && price > 0) {
+              const prev = Number(meta?.chartPreviousClose || meta?.previousClose || 0);
+              const changePercent = prev > 0 ? Number((((price - prev) / prev) * 100).toFixed(2)) : undefined;
+              const quote = {
+                symbol: sym,
+                priceVnd: Math.round(price),
+                ...(changePercent !== undefined ? { changePercent } : {}),
+                source: 'yahoo.finance',
+                updatedAt: new Date(now).toISOString(),
+              };
+              await env.DB.prepare(
+                'INSERT INTO market_cache (cache_key, payload_json, source, fetched_at) VALUES (?, ?, ?, ?) ON CONFLICT(cache_key) DO UPDATE SET payload_json=excluded.payload_json, source=excluded.source, fetched_at=excluded.fetched_at'
+              ).bind(ck, JSON.stringify(quote), 'yahoo.finance', now).run();
+              quotes[sym] = quote;
+              return;
+            }
+          }
+        } catch {
+          // Fall back to stale D1 cache below
+        }
+        if (cached) {
+          quotes[sym] = JSON.parse(cached.payload_json);
+        }
+      })
+    );
+  }
+
+  return json({ quotes, fetchedAt: new Date(now).toISOString() });
+}
+
+export default {
+  async fetch(req: Request, env: Env): Promise<Response> {
+    if (req.method === 'OPTIONS') return new Response(null, { status: 204, headers: CORS_HEADERS });
+    const url = new URL(req.url);
+    const path = url.pathname;
+
+    try {
+      // Web Portals (HyperTheme VN style)
+      if (req.method === 'GET' && path === '/') return html(USER_PORTAL_HTML);
+      if (req.method === 'GET' && path === '/admin') return html(ADMIN_PORTAL_HTML);
+      if (req.method === 'GET' && path === '/health') return json({ ok: true, service: 'ltmsav-api' });
+
+      // --- Public Auth ---
+      if (req.method === 'POST' && path === '/api/auth/register') {
+        const body = (await req.json()) as { username?: string; nickname?: string; password?: string; email?: string; phone?: string };
+        const username = (body.username || '').trim().toLowerCase();
+        const nickname = (body.nickname || username).trim();
+        const password = body.password || '';
+        if (!/^[a-z0-9_.-]{3,32}$/.test(username)) return json({ error: 'Tên đăng nhập không hợp lệ (3–32 ký tự chữ/số).' }, 400);
+        if (password.length < 6) return json({ error: 'Mật khẩu tối thiểu 6 ký tự.' }, 400);
+
+        const exists = await env.DB.prepare('SELECT id FROM users WHERE username = ?').bind(username).first();
+        if (exists) return json({ error: 'Tên đăng nhập đã tồn tại.' }, 409);
+
+        const salt = randomHex(16);
+        const hash = await hashSecret(password, salt);
+        const inserted = await env.DB.prepare(
+          'INSERT INTO users (username, nickname, password_hash, salt, email, phone) VALUES (?, ?, ?, ?, ?, ?)'
+        ).bind(username, nickname, hash, salt, body.email || null, body.phone || null).run();
+        const userId = Number(inserted.meta.last_row_id);
+
+        const rawToken = randomHex(32);
+        const tokenHash = await sha256Hex(rawToken);
+        await env.DB.prepare('INSERT INTO sessions (token_hash, user_id, device_name, expires_at) VALUES (?, ?, ?, ?)')
+          .bind(tokenHash, userId, 'web', Date.now() + 30 * 86_400_000).run();
+
+        return json({ token: rawToken, user: { id: userId, username, nickname, email: body.email || null, phone: body.phone || null, hasRecoveryPin: false } }, 201);
+      }
+
+      if (req.method === 'POST' && path === '/api/auth/login') {
+        const body = (await req.json()) as { username?: string; password?: string; deviceName?: string };
+        const username = (body.username || '').trim().toLowerCase();
+        const password = body.password || '';
+        const u = await env.DB.prepare('SELECT * FROM users WHERE username = ?').bind(username).first<AuthUser & { password_hash: string; salt: string; failed_login_count: number; locked_until: number | null }>();
+        if (!u) return json({ error: 'Sai tên đăng nhập hoặc mật khẩu.' }, 401);
+        if (u.status !== 'active') return json({ error: 'Tài khoản đã bị khóa.' }, 403);
+        if (u.locked_until && u.locked_until > Date.now()) return json({ error: 'Thử lại sau vài phút do đăng nhập sai nhiều lần.' }, 429);
+
+        const calc = await hashSecret(password, u.salt);
+        if (calc !== u.password_hash) {
+          const fails = (u.failed_login_count || 0) + 1;
+          const lockUntil = fails >= 5 ? Date.now() + 10 * 60_000 : null;
+          await env.DB.prepare('UPDATE users SET failed_login_count = ?, locked_until = ? WHERE id = ?').bind(fails, lockUntil, u.id).run();
+          return json({ error: 'Sai tên đăng nhập hoặc mật khẩu.' }, 401);
+        }
+
+        const rawToken = randomHex(32);
+        const tokenHash = await sha256Hex(rawToken);
+        await env.DB.batch([
+          env.DB.prepare("UPDATE users SET failed_login_count = 0, locked_until = NULL, last_login_at = datetime('now') WHERE id = ?").bind(u.id),
+          env.DB.prepare('INSERT INTO sessions (token_hash, user_id, device_name, expires_at) VALUES (?, ?, ?, ?)')
+            .bind(tokenHash, u.id, (body.deviceName || 'app').slice(0, 60), Date.now() + 30 * 86_400_000),
+        ]);
+        return json({ token: rawToken, user: publicUser(u) });
+      }
+
+      if (req.method === 'POST' && path === '/api/auth/reset-with-pin') {
+        const body = (await req.json()) as { username?: string; pin?: string; newPassword?: string };
+        const username = (body.username || '').trim().toLowerCase();
+        if (!body.pin || !body.newPassword || body.newPassword.length < 6) return json({ error: 'PIN hoặc mật khẩu mới không hợp lệ.' }, 400);
+        const u = await env.DB.prepare('SELECT id, recovery_pin_hash, recovery_pin_salt, failed_login_count, locked_until FROM users WHERE username = ?')
+          .bind(username).first<{ id: number; recovery_pin_hash: string | null; recovery_pin_salt: string | null; failed_login_count: number; locked_until: number | null }>();
+        if (!u || !u.recovery_pin_hash || !u.recovery_pin_salt) return json({ error: 'Tài khoản chưa đặt PIN khôi phục.' }, 400);
+        if (u.locked_until && u.locked_until > Date.now()) return json({ error: 'Tài khoản đang tạm khóa.' }, 429);
+
+        const pinCalc = await hashSecret(body.pin, u.recovery_pin_salt);
+        if (pinCalc !== u.recovery_pin_hash) {
+          const fails = (u.failed_login_count || 0) + 1;
+          await env.DB.prepare('UPDATE users SET failed_login_count = ?, locked_until = ? WHERE id = ?').bind(fails, fails >= 5 ? Date.now() + 10 * 60_000 : null, u.id).run();
+          return json({ error: 'PIN khôi phục không đúng.' }, 401);
+        }
+        const newSalt = randomHex(16);
+        const newHash = await hashSecret(body.newPassword, newSalt);
+        await env.DB.batch([
+          env.DB.prepare('UPDATE users SET password_hash = ?, salt = ?, failed_login_count = 0, locked_until = NULL WHERE id = ?').bind(newHash, newSalt, u.id),
+          env.DB.prepare('DELETE FROM sessions WHERE user_id = ?').bind(u.id),
+        ]);
+        return json({ ok: true });
+      }
+
+      // --- Market Prices (public cached proxy) ---
+      if (req.method === 'GET' && path === '/api/market/prices') {
+        return fetchMarketPrices(url, env);
+      }
+
+      // --- Authenticated User Endpoints ---
+      if (path.startsWith('/api/me') || path.startsWith('/api/backup') || path === '/api/auth/logout' || path === '/api/ai/chat') {
+        const user = await getAuthUser(req, env);
+        if (!user) return json({ error: 'Chưa đăng nhập hoặc phiên đã hết hạn.' }, 401);
+
+        if (req.method === 'POST' && path === '/api/auth/logout') {
+          const tokenHash = await sha256Hex((req.headers.get('Authorization') || '').slice(7).trim());
+          await env.DB.prepare('DELETE FROM sessions WHERE token_hash = ?').bind(tokenHash).run();
+          return json({ ok: true });
+        }
+
+        if (req.method === 'GET' && path === '/api/me') return json({ user: publicUser(user) });
+
+        if (req.method === 'PATCH' && path === '/api/me') {
+          const b = (await req.json()) as { nickname?: string; email?: string; phone?: string; avatarUrl?: string };
+          await env.DB.prepare('UPDATE users SET nickname = ?, email = ?, phone = ?, avatar_url = ? WHERE id = ?')
+            .bind((b.nickname || user.nickname).trim(), b.email ?? user.email, b.phone ?? user.phone, b.avatarUrl ?? user.avatar_url, user.id).run();
+          const updated = await env.DB.prepare('SELECT id, username, nickname, email, phone, avatar_url, recovery_pin_hash, status FROM users WHERE id = ?').bind(user.id).first<AuthUser>();
+          return json({ user: publicUser(updated!) });
+        }
+
+        if (req.method === 'POST' && path === '/api/me/set-recovery-pin') {
+          const b = (await req.json()) as { pin?: string };
+          if (!b.pin || !/^\d{4,6}$/.test(b.pin)) return json({ error: 'PIN khôi phục phải gồm 4–6 chữ số.' }, 400);
+          const pinSalt = randomHex(16);
+          const pinHash = await hashSecret(b.pin, pinSalt);
+          await env.DB.prepare('UPDATE users SET recovery_pin_hash = ?, recovery_pin_salt = ? WHERE id = ?').bind(pinHash, pinSalt, user.id).run();
+          return json({ ok: true });
+        }
+
+        // --- 1-Latest-Backup Policy (auto-overwrites / deletes old backup!) ---
+        if (req.method === 'GET' && path === '/api/backup/meta') {
+          const row = await env.DB.prepare(
+            'SELECT is_encrypted, checksum, size_bytes, schema_version, app_version, updated_at FROM user_backups WHERE user_id = ?'
+          ).bind(user.id).first<{ is_encrypted: number; checksum: string; size_bytes: number; schema_version: number; app_version: string; updated_at: string }>();
+          if (!row) return json({ exists: false });
+          return json({ exists: true, isEncrypted: !!row.is_encrypted, checksum: row.checksum, sizeBytes: row.size_bytes, schemaVersion: row.schema_version, appVersion: row.app_version, updatedAt: row.updated_at });
+        }
+
+        if (req.method === 'PUT' && path === '/api/backup') {
+          const b = (await req.json()) as { payloadBase64?: string; isEncrypted?: boolean; checksum?: string; sizeBytes?: number; schemaVersion?: number; appVersion?: string };
+          if (!b.payloadBase64 || !b.checksum) return json({ error: 'Thiếu dữ liệu backup hoặc checksum.' }, 400);
+          const maxBytes = Number(env.MAX_BACKUP_BYTES || 4_194_304);
+          if (b.payloadBase64.length > maxBytes) return json({ error: 'Bản sao lưu vượt giới hạn dung lượng.' }, 413);
+
+          await env.DB.prepare(
+            `INSERT INTO user_backups (user_id, payload_base64, is_encrypted, checksum, size_bytes, schema_version, app_version, updated_at)
+             VALUES (?, ?, ?, ?, ?, ?, ?, datetime('now'))
+             ON CONFLICT(user_id) DO UPDATE SET
+               payload_base64 = excluded.payload_base64,
+               is_encrypted = excluded.is_encrypted,
+               checksum = excluded.checksum,
+               size_bytes = excluded.size_bytes,
+               schema_version = excluded.schema_version,
+               app_version = excluded.app_version,
+               updated_at = datetime('now')`
+          ).bind(user.id, b.payloadBase64, b.isEncrypted ? 1 : 0, b.checksum, b.sizeBytes || b.payloadBase64.length, b.schemaVersion || 8, b.appVersion || '4.0.0').run();
+
+          return json({ exists: true, isEncrypted: !!b.isEncrypted, checksum: b.checksum, sizeBytes: b.sizeBytes || b.payloadBase64.length, updatedAt: new Date().toISOString() });
+        }
+
+        if (req.method === 'GET' && path === '/api/backup') {
+          const row = await env.DB.prepare('SELECT payload_base64, is_encrypted, checksum, size_bytes, updated_at FROM user_backups WHERE user_id = ?')
+            .bind(user.id).first<{ payload_base64: string; is_encrypted: number; checksum: string; size_bytes: number; updated_at: string }>();
+          if (!row) return json({ error: 'Chưa có bản sao lưu trên Cloud.' }, 404);
+          return json({ payloadBase64: row.payload_base64, isEncrypted: !!row.is_encrypted, checksum: row.checksum, sizeBytes: row.size_bytes, updatedAt: row.updated_at });
+        }
+
+        if (req.method === 'DELETE' && path === '/api/backup') {
+          await env.DB.prepare('DELETE FROM user_backups WHERE user_id = ?').bind(user.id).run();
+          return json({ ok: true });
+        }
+
+        // --- Gemini AI Proxy (hides GEMINI_API_KEY, enforces daily quota) ---
+        if (req.method === 'POST' && path === '/api/ai/chat') {
+          if (!env.GEMINI_API_KEY) return json({ error: 'Server chưa cấu hình GEMINI_API_KEY.' }, 503);
+          const day = new Date().toISOString().slice(0, 10);
+          const quota = Number(env.AI_DAILY_QUOTA || 40);
+          const used = await env.DB.prepare('SELECT request_count FROM ai_usage_daily WHERE user_id = ? AND day = ?').bind(user.id, day).first<{ request_count: number }>();
+          if ((used?.request_count || 0) >= quota) return json({ error: 'Đã đạt giới hạn lượt AI trong ngày.' }, 429);
+
+          const body = (await req.json()) as { prompt?: string; context?: unknown };
+          if (!body.prompt) return json({ error: 'Thiếu nội dung prompt.' }, 400);
+
+          const gemRes = await fetch(
+            `https://generativelanguage.googleapis.com/v1beta/models/gemini-2.5-flash:generateContent?key=${encodeURIComponent(env.GEMINI_API_KEY)}`,
+            {
+              method: 'POST',
+              headers: { 'Content-Type': 'application/json' },
+              body: JSON.stringify({
+                contents: [{ role: 'user', parts: [{ text: `${body.context ? `Dữ liệu tài chính (JSON): ${JSON.stringify(body.context)}\n\n` : ''}${body.prompt}` }] }],
+                generationConfig: { temperature: 0.2 },
+              }),
+            }
+          );
+          if (!gemRes.ok) return json({ error: 'Gemini API lỗi tạm thời.' }, 502);
+
+          await env.DB.prepare(
+            'INSERT INTO ai_usage_daily (user_id, day, request_count) VALUES (?, ?, 1) ON CONFLICT(user_id, day) DO UPDATE SET request_count = request_count + 1'
+          ).bind(user.id, day).run();
+
+          const data = await gemRes.json();
+          return json(data);
+        }
+      }
+
+      // --- Admin Routes (X-Admin-Key) ---
+      if (path.startsWith('/api/admin/')) {
+        if (!isAdmin(req, env)) return json({ error: 'Không có quyền quản trị.' }, 403);
+
+        if (req.method === 'GET' && path === '/api/admin/stats') {
+          const users = await env.DB.prepare('SELECT COUNT(*) AS c FROM users').first<{ c: number }>();
+          const backups = await env.DB.prepare('SELECT COUNT(*) AS c, COALESCE(SUM(size_bytes),0) AS s FROM user_backups').first<{ c: number; s: number }>();
+          const sessions = await env.DB.prepare('SELECT COUNT(*) AS c FROM sessions WHERE expires_at > ?').bind(Date.now()).first<{ c: number }>();
+          return json({ users: users?.c || 0, backups: backups?.c || 0, totalBackupBytes: backups?.s || 0, activeSessions: sessions?.c || 0 });
+        }
+
+        if (req.method === 'GET' && path === '/api/admin/users') {
+          const rows = await env.DB.prepare(
+            `SELECT u.id, u.username, u.nickname, u.email, u.status, u.last_login_at, u.created_at, b.size_bytes AS backup_size, b.updated_at AS backup_updated_at
+             FROM users u LEFT JOIN user_backups b ON b.user_id = u.id ORDER BY u.id DESC LIMIT 200`
+          ).all();
+          return json({ users: rows.results || [] });
+        }
+
+        const userMatch = /^\/api\/admin\/users\/(\d+)$/.exec(path);
+        if (req.method === 'PATCH' && userMatch) {
+          const uid = Number(userMatch[1]);
+          const b = (await req.json()) as { status?: 'active' | 'locked' };
+          if (b.status !== 'active' && b.status !== 'locked') return json({ error: 'Trạng thái không hợp lệ.' }, 400);
+          await env.DB.batch([
+            env.DB.prepare('UPDATE users SET status = ? WHERE id = ?').bind(b.status, uid),
+            env.DB.prepare('INSERT INTO admin_audit_logs (action, target_user_id, details) VALUES (?, ?, ?)').bind('SET_STATUS', uid, b.status),
+          ]);
+          return json({ ok: true });
+        }
+
+        const delBackupMatch = /^\/api\/admin\/users\/(\d+)\/backup$/.exec(path);
+        if (req.method === 'DELETE' && delBackupMatch) {
+          const uid = Number(delBackupMatch[1]);
+          await env.DB.batch([
+            env.DB.prepare('DELETE FROM user_backups WHERE user_id = ?').bind(uid),
+            env.DB.prepare('INSERT INTO admin_audit_logs (action, target_user_id, details) VALUES (?, ?, ?)').bind('DELETE_BACKUP', uid, 'manual'),
+          ]);
+          return json({ ok: true });
+        }
+      }
+
+      return json({ error: 'Không tìm thấy endpoint.' }, 404);
+    } catch (err) {
+      console.error(JSON.stringify({ level: 'error', path, message: err instanceof Error ? err.message : String(err) }));
+      return json({ error: 'Lỗi máy chủ nội bộ.' }, 500);
+    }
+  },
+};

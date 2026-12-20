@@ -1,8 +1,8 @@
 import { validRecurringRule } from './recurrence';
 import release from '../../release.json';
-import { Account, Category, Transaction, Budget, DebtOrLoan, AuditLog, AppSettings, RecurringRule } from '../types';
+import { Account, Category, Transaction, Budget, DebtOrLoan, AuditLog, AppSettings, RecurringRule, InvestmentHolding, PendingBankTx } from '../types';
 
-const SCHEMA_VERSION = 7;
+const SCHEMA_VERSION = 8;
 
 const STORAGE_KEYS = {
   SCHEMA_VERSION: 'ltmsav_schema_version',
@@ -15,6 +15,8 @@ const STORAGE_KEYS = {
   SETTINGS: 'ltmsav_settings_v1',
   SNAPSHOTS: 'ltmsav_auto_snapshots_v1',
   RECURRING: 'ltmsav_recurring_rules_v1',
+  INVESTMENTS: 'ltmsav_investments_v1',
+  PENDING_BANK_TX: 'ltmsav_pending_bank_tx_v1',
 };
 
 // Initial default data seed — empty for new users
@@ -48,7 +50,7 @@ const DEFAULT_SETTINGS: AppSettings = {
   biometricEnabled: false,
   theme: 'dark',
   autoBackupOnUpdate: true,
-  geminiApiKey: typeof atob !== 'undefined' ? atob('QVEuQWI4Uk42SjhvOW10TzVJWkpwSnIwNEVmbGRuQjh1aUdYYmhsZ0VqVHZCcEd3RGprcnc=') : '',
+  geminiApiKey: '',
   customServerUrl: '',
 };
 
@@ -286,6 +288,10 @@ class StorageManager {
     const accounts = this.getAccounts();
     const account = accounts.find(a => a.id === id);
     if (!account) return false;
+    const hasLinkedTransactions = this.getTransactions().some(
+      tx => !tx.deletedAt && (tx.accountId === id || tx.targetAccountId === id)
+    );
+    if (hasLinkedTransactions) return false;
     const filtered = accounts.filter(a => a.id !== id);
     this.saveAccounts(filtered);
     this.addAuditLog('DELETE', 'ACCOUNT', id, `Xóa tài khoản nguồn tiền: ${account.name}`);
@@ -609,6 +615,8 @@ class StorageManager {
         settings: this.getSettings(),
         auditLogs: this.getAuditLogs(),
         recurringRules: JSON.parse(localStorage.getItem(STORAGE_KEYS.RECURRING) || '[]'),
+        investments: this.getInvestments(),
+        pendingBankTxs: this.getPendingBankTxs(),
       }
     };
     return JSON.stringify(payload, null, 2);
@@ -632,6 +640,12 @@ class StorageManager {
         }
       }
       if (data.recurringRules !== undefined && (!Array.isArray(data.recurringRules) || data.recurringRules.some((rule: unknown) => !validRecurringRule(rule)) || new Set(data.recurringRules.map((rule: RecurringRule) => rule.id)).size !== data.recurringRules.length)) throw new Error('Lịch định kỳ không hợp lệ.');
+      if (data.investments !== undefined && (!Array.isArray(data.investments) || data.investments.some((h: any) => !h || typeof h.id !== 'string' || !h.id || typeof h.symbol !== 'string' || !Number.isFinite(h.quantity) || !Number.isFinite(h.avgCostVnd)))) {
+        throw new Error('Dữ liệu đầu tư không hợp lệ.');
+      }
+      if (data.pendingBankTxs !== undefined && !Array.isArray(data.pendingBankTxs)) {
+        throw new Error('Hàng đợi biến động ngân hàng không hợp lệ.');
+      }
       if (data.accounts.some((account: any) => typeof account.name !== 'string' || !Number.isFinite(account.balance))) {
         throw new Error('Số dư tài khoản không hợp lệ.');
       }
@@ -660,20 +674,85 @@ class StorageManager {
       if (!this.createAutomaticSnapshot('Sao lưu tự động trước khi khôi phục tệp JSON')) {
         throw new Error('Không thể tạo bản sao an toàn.');
       }
+      const currentSettings = this.getSettings();
       this.atomicWrite(() => {
       this.saveAccounts(parsed.data.accounts);
       if (parsed.data.categories) this.saveCategories(parsed.data.categories);
       this.saveTransactions(parsed.data.transactions);
       if (parsed.data.budgets) this.saveBudgets(parsed.data.budgets);
       if (parsed.data.debts) this.saveDebtsAndLoans(parsed.data.debts);
-      if (parsed.data.settings) this.saveSettings({ ...DEFAULT_SETTINGS, ...parsed.data.settings });
+      if (parsed.data.settings) {
+        const mergedSettings: AppSettings = { ...DEFAULT_SETTINGS, ...parsed.data.settings };
+        if (currentSettings.cloudToken?.trim()) {
+          mergedSettings.cloudToken = currentSettings.cloudToken;
+        }
+        if (currentSettings.cloudApiBaseUrl?.trim()) {
+          mergedSettings.cloudApiBaseUrl = currentSettings.cloudApiBaseUrl;
+        }
+        this.saveSettings(mergedSettings);
+      }
       if (parsed.data.auditLogs) this.set(STORAGE_KEYS.AUDIT_LOGS, parsed.data.auditLogs);
       if (parsed.data.recurringRules !== undefined) localStorage.setItem(STORAGE_KEYS.RECURRING, JSON.stringify(parsed.data.recurringRules));
+      if (parsed.data.investments !== undefined) this.saveInvestments(parsed.data.investments);
+      if (parsed.data.pendingBankTxs !== undefined) this.set(STORAGE_KEYS.PENDING_BANK_TX, parsed.data.pendingBankTxs);
       });
       return { success: true, message: 'Khôi phục toàn bộ dữ liệu thành công!' };
     } catch (e: any) {
       return { success: false, message: 'Lỗi đọc tệp JSON: ' + (e?.message || 'Tệp không hợp lệ') };
     }
+  }
+
+  // --- Investments (Stocks / Bonds / ETF / Gold) ---
+  getInvestments(): InvestmentHolding[] {
+    return this.get<InvestmentHolding[]>(STORAGE_KEYS.INVESTMENTS, []);
+  }
+
+  saveInvestments(items: InvestmentHolding[]): void {
+    this.set(STORAGE_KEYS.INVESTMENTS, items);
+  }
+
+  upsertInvestment(holding: InvestmentHolding): InvestmentHolding {
+    const list = this.getInvestments();
+    const now = new Date().toISOString();
+    const idx = list.findIndex(h => h.id === holding.id);
+    const updated: InvestmentHolding = {
+      ...holding,
+      revision: (idx >= 0 ? (list[idx].revision || 0) : 0) + 1,
+      updatedAt: now,
+    };
+    if (idx >= 0) list[idx] = updated;
+    else list.unshift(updated);
+    this.saveInvestments(list);
+    return updated;
+  }
+
+  deleteInvestment(id: string): void {
+    const list = this.getInvestments().filter(h => h.id !== id);
+    this.saveInvestments(list);
+  }
+
+  // --- Pending Bank Notifications Queue ---
+  getPendingBankTxs(): PendingBankTx[] {
+    return this.get<PendingBankTx[]>(STORAGE_KEYS.PENDING_BANK_TX, []);
+  }
+
+  addPendingBankTx(tx: PendingBankTx): boolean {
+    const list = this.getPendingBankTxs();
+    if (list.some(item => item.dedupHash === tx.dedupHash)) return false;
+    list.unshift(tx);
+    // Keep at most 150 items so storage stays lean
+    this.set(STORAGE_KEYS.PENDING_BANK_TX, list.slice(0, 150));
+    return true;
+  }
+
+  updatePendingBankTxStatus(id: string, status: PendingBankTx['status']): void {
+    const list = this.getPendingBankTxs().map(item => (item.id === id ? { ...item, status } : item));
+    this.set(STORAGE_KEYS.PENDING_BANK_TX, list);
+  }
+
+  clearResolvedPendingBankTxs(): void {
+    const list = this.getPendingBankTxs().filter(item => item.status === 'pending');
+    this.set(STORAGE_KEYS.PENDING_BANK_TX, list);
   }
 
   resetToDefault(): void {
@@ -686,6 +765,8 @@ class StorageManager {
     localStorage.removeItem(STORAGE_KEYS.AUDIT_LOGS);
     localStorage.removeItem(STORAGE_KEYS.SETTINGS);
     localStorage.removeItem(STORAGE_KEYS.RECURRING);
+    localStorage.removeItem(STORAGE_KEYS.INVESTMENTS);
+    localStorage.removeItem(STORAGE_KEYS.PENDING_BANK_TX);
   }
 
   // Permanently delete every trace of local data (account erasure, GDPR-style)

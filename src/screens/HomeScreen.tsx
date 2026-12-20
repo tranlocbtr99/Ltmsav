@@ -1,0 +1,571 @@
+import React, { useEffect, useMemo, useRef, useState } from 'react';
+import {
+  Eye,
+  EyeOff,
+  Plus,
+  Sparkles,
+  BellRing,
+  Wallet,
+  Landmark,
+  CreditCard,
+  PiggyBank,
+  Banknote,
+  TrendingUp,
+  TrendingDown,
+} from 'lucide-react';
+import { Account, Category, InvestmentHolding, Transaction } from '../types';
+import { summarizePortfolio } from '../services/portfolioCalc';
+import { DynamicIcon } from '../components/DynamicIcon';
+import { GlassPanel, GlassTabs, Row, SectionLabel, formatCompact, formatVnd } from '../ui/glass';
+import { ScreenId } from '../ui/Shell';
+
+type Period = 'd' | 'w' | 'm' | 'q' | 'y';
+
+interface CashflowBucket {
+  key: string;
+  tickLabel: string;
+  fullLabel: string;
+  showTick: boolean;
+  income: number;
+  expense: number;
+}
+
+const SHORT_WEEKDAYS = ['CN', 'T2', 'T3', 'T4', 'T5', 'T6', 'T7'];
+
+function localDateKey(d: Date): string {
+  return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
+}
+
+function formatDayMonth(d: Date): string {
+  return `${String(d.getDate()).padStart(2, '0')}/${String(d.getMonth() + 1).padStart(2, '0')}`;
+}
+
+function parseTxLocalDateKey(dateStr: string): string {
+  const m = /^(\d{4}-\d{2}-\d{2})/.exec(dateStr);
+  if (m) return m[1];
+  const parsed = new Date(dateStr);
+  return Number.isNaN(parsed.getTime()) ? '' : localDateKey(parsed);
+}
+
+function parseTxHour(tx: Transaction, todayKey: string): number {
+  const timeMatch = /T(\d{2}):\d{2}/.exec(tx.date);
+  if (timeMatch) return Math.min(23, Math.max(0, Number(timeMatch[1])));
+  if (tx.createdAt) {
+    const created = new Date(tx.createdAt);
+    if (!Number.isNaN(created.getTime()) && localDateKey(created) === todayKey) {
+      return created.getHours();
+    }
+  }
+  return 12;
+}
+
+interface HomeScreenProps {
+  accounts: Account[];
+  categories: Category[];
+  transactions: Transaction[];
+  investments: InvestmentHolding[];
+  pendingBankCount: number;
+  assetsHidden: boolean;
+  onToggleHidden: () => void;
+  onOpenAdd: () => void;
+  onSelectTx: (tx: Transaction) => void;
+  onNavigate: (id: ScreenId) => void;
+  onOpenPending: () => void;
+}
+
+const CARD_GRADIENTS: Record<Account['type'], string> = {
+  bank: 'linear-gradient(135deg, rgba(3,105,161,0.66), rgba(29,78,216,0.72))',
+  cash: 'linear-gradient(135deg, rgba(4,120,87,0.66), rgba(6,95,70,0.72))',
+  savings: 'linear-gradient(135deg, rgba(109,40,217,0.66), rgba(76,29,149,0.72))',
+  wallet: 'linear-gradient(135deg, rgba(190,24,93,0.66), rgba(157,23,77,0.72))',
+  credit: 'linear-gradient(135deg, rgba(30,41,59,0.68), rgba(15,23,42,0.74))',
+};
+
+const AccountIcon: React.FC<{ type: Account['type'] }> = ({ type }) => {
+  if (type === 'bank') return <Landmark size={16} />;
+  if (type === 'savings') return <PiggyBank size={16} />;
+  if (type === 'credit') return <CreditCard size={16} />;
+  if (type === 'wallet') return <Wallet size={16} />;
+  return <Banknote size={16} />;
+};
+
+export const HomeScreen: React.FC<HomeScreenProps> = ({
+  accounts,
+  categories,
+  transactions,
+  investments,
+  pendingBankCount,
+  assetsHidden,
+  onToggleHidden,
+  onOpenAdd,
+  onSelectTx,
+  onNavigate,
+  onOpenPending,
+}) => {
+  const [period, setPeriod] = useState<Period>('m');
+  const [selectedIdx, setSelectedIdx] = useState<number | null>(null);
+  const [barsReady, setBarsReady] = useState(true);
+  const prevPeriodRef = useRef<Period>(period);
+
+  useEffect(() => {
+    if (prevPeriodRef.current === period) return;
+    prevPeriodRef.current = period;
+    const reduced =
+      typeof window !== 'undefined' &&
+      typeof window.matchMedia === 'function' &&
+      window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+    if (reduced) {
+      setBarsReady(true);
+      return;
+    }
+    setBarsReady(false);
+    let raf2 = 0;
+    const raf1 = window.requestAnimationFrame(() => {
+      raf2 = window.requestAnimationFrame(() => setBarsReady(true));
+    });
+    return () => {
+      window.cancelAnimationFrame(raf1);
+      if (raf2) window.cancelAnimationFrame(raf2);
+    };
+  }, [period]);
+
+  const activeAccounts = useMemo(() => accounts.filter(a => !a.deletedAt), [accounts]);
+
+  const balances = useMemo(() => {
+    let total = 0;
+    let savings = 0;
+    for (const a of activeAccounts) {
+      total += a.balance;
+      if (a.type === 'savings') savings += a.balance;
+    }
+    const investVal = summarizePortfolio(investments).totalMarketValueVnd;
+    return { total, savings, available: total - savings, investVal };
+  }, [activeAccounts, investments]);
+
+  const monthStats = useMemo(() => {
+    const now = new Date();
+    const ym = `${now.getFullYear()}-${String(now.getMonth() + 1).padStart(2, '0')}`;
+    let income = 0;
+    let expense = 0;
+    for (const tx of transactions) {
+      if (tx.deletedAt || !tx.date.startsWith(ym)) continue;
+      if (tx.type === 'income') income += tx.amount;
+      else if (tx.type === 'expense') expense += tx.amount;
+    }
+    return { income, expense };
+  }, [transactions]);
+
+  const chartSeries = useMemo(() => {
+    const now = new Date();
+    const todayStart = new Date(now.getFullYear(), now.getMonth(), now.getDate());
+    const todayKey = localDateKey(todayStart);
+    const activeTx = transactions.filter(tx => !tx.deletedAt && (tx.type === 'income' || tx.type === 'expense'));
+    const buckets: CashflowBucket[] = [];
+
+    if (period === 'd') {
+      const slots = [0, 4, 8, 12, 16, 20];
+      for (const h of slots) {
+        buckets.push({
+          key: `h_${h}`,
+          tickLabel: `${h}h`,
+          fullLabel: `${h}h–${h + 4}h hôm nay`,
+          showTick: true,
+          income: 0,
+          expense: 0,
+        });
+      }
+      for (const tx of activeTx) {
+        if (parseTxLocalDateKey(tx.date) !== todayKey) continue;
+        const slotIdx = Math.min(5, Math.floor(parseTxHour(tx, todayKey) / 4));
+        if (tx.type === 'income') buckets[slotIdx].income += tx.amount;
+        else buckets[slotIdx].expense += tx.amount;
+      }
+    } else if (period === 'w' || period === 'm') {
+      const count = period === 'w' ? 7 : 30;
+      const tickIndices = period === 'w' ? new Set([0, 1, 2, 3, 4, 5, 6]) : new Set([0, 7, 14, 21, 29]);
+      const byKey = new Map<string, CashflowBucket>();
+      for (let i = count - 1; i >= 0; i--) {
+        const d = new Date(todayStart.getFullYear(), todayStart.getMonth(), todayStart.getDate() - i);
+        const key = localDateKey(d);
+        const idx = count - 1 - i;
+        const dm = formatDayMonth(d);
+        const bucket: CashflowBucket = {
+          key,
+          tickLabel: period === 'w' ? SHORT_WEEKDAYS[d.getDay()] : dm,
+          fullLabel: i === 0 ? `Hôm nay (${dm})` : `${SHORT_WEEKDAYS[d.getDay()]}, ${dm}`,
+          showTick: tickIndices.has(idx),
+          income: 0,
+          expense: 0,
+        };
+        buckets.push(bucket);
+        byKey.set(key, bucket);
+      }
+      for (const tx of activeTx) {
+        const b = byKey.get(parseTxLocalDateKey(tx.date));
+        if (!b) continue;
+        if (tx.type === 'income') b.income += tx.amount;
+        else b.expense += tx.amount;
+      }
+    } else if (period === 'q') {
+      const weekCount = 13;
+      const tickIndices = new Set([0, 3, 6, 9, 12]);
+      const ranges: { startKey: string; endKey: string; bucket: CashflowBucket }[] = [];
+      for (let w = weekCount - 1; w >= 0; w--) {
+        const end = new Date(todayStart.getFullYear(), todayStart.getMonth(), todayStart.getDate() - w * 7);
+        const start = new Date(end.getFullYear(), end.getMonth(), end.getDate() - 6);
+        const idx = weekCount - 1 - w;
+        const bucket: CashflowBucket = {
+          key: `w_${idx}`,
+          tickLabel: formatDayMonth(start),
+          fullLabel: `${formatDayMonth(start)} – ${formatDayMonth(end)}`,
+          showTick: tickIndices.has(idx),
+          income: 0,
+          expense: 0,
+        };
+        buckets.push(bucket);
+        ranges.push({ startKey: localDateKey(start), endKey: localDateKey(end), bucket });
+      }
+      for (const tx of activeTx) {
+        const k = parseTxLocalDateKey(tx.date);
+        if (!k) continue;
+        for (const r of ranges) {
+          if (k >= r.startKey && k <= r.endKey) {
+            if (tx.type === 'income') r.bucket.income += tx.amount;
+            else r.bucket.expense += tx.amount;
+            break;
+          }
+        }
+      }
+    } else {
+      const byYm = new Map<string, CashflowBucket>();
+      for (let m = 11; m >= 0; m--) {
+        const d = new Date(todayStart.getFullYear(), todayStart.getMonth() - m, 1);
+        const ym = `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}`;
+        const monthNum = d.getMonth() + 1;
+        const bucket: CashflowBucket = {
+          key: ym,
+          tickLabel: `T${monthNum}`,
+          fullLabel: `Tháng ${monthNum}/${d.getFullYear()}`,
+          showTick: true,
+          income: 0,
+          expense: 0,
+        };
+        buckets.push(bucket);
+        byYm.set(ym, bucket);
+      }
+      for (const tx of activeTx) {
+        const ym = parseTxLocalDateKey(tx.date).slice(0, 7);
+        const b = byYm.get(ym);
+        if (!b) continue;
+        if (tx.type === 'income') b.income += tx.amount;
+        else b.expense += tx.amount;
+      }
+    }
+
+    const maxVal = Math.max(0, ...buckets.flatMap(b => [b.income, b.expense]));
+    return {
+      buckets,
+      maxVal,
+      totalInc: buckets.reduce((s, b) => s + b.income, 0),
+      totalExp: buckets.reduce((s, b) => s + b.expense, 0),
+    };
+  }, [transactions, period]);
+
+  const activeBucket =
+    selectedIdx !== null && selectedIdx >= 0 && selectedIdx < chartSeries.buckets.length
+      ? chartSeries.buckets[selectedIdx]
+      : null;
+
+  const recentTx = useMemo(
+    () => [...transactions].filter(t => !t.deletedAt).sort((a, b) => b.date.localeCompare(a.date)).slice(0, 5),
+    [transactions]
+  );
+
+  const catMap = useMemo(() => new Map(categories.map(c => [c.id, c])), [categories]);
+
+  return (
+    <div className="space-y-4 lg-enter">
+      {/* 1. Centered Revolut / iOS 26 Clear Glass Hero */}
+      <GlassPanel padded className="text-center space-y-2 relative">
+        <button
+          type="button"
+          onClick={onToggleHidden}
+          aria-label={assetsHidden ? 'Hiện số dư' : 'Ẩn số dư'}
+          className="absolute right-3.5 top-3.5 w-8 h-8 rounded-full bg-[var(--glass-well)] flex items-center justify-center text-[var(--fg-muted)]"
+        >
+          {assetsHidden ? <EyeOff size={15} /> : <Eye size={15} />}
+        </button>
+
+        <p className="text-[12px] font-semibold uppercase tracking-wider text-[var(--fg-muted)]">
+          Số dư khả dụng
+        </p>
+        <div className="text-[clamp(1.75rem,8vw,2.25rem)] leading-[1.08] font-extrabold tracking-[-0.035em] text-[var(--fg)] tabular-nums truncate">
+          {formatVnd(balances.available, assetsHidden)}
+        </div>
+
+        <div className="flex flex-wrap items-center justify-center gap-x-3 gap-y-1 pt-1 text-[12px] font-semibold tabular-nums">
+          <span className="inline-flex items-center gap-1" style={{ color: 'var(--income)' }}>
+            <TrendingUp size={13} /> +{formatCompact(monthStats.income, assetsHidden)}
+          </span>
+          <span className="text-[var(--fg-faint)]">•</span>
+          <span className="inline-flex items-center gap-1" style={{ color: 'var(--expense)' }}>
+            <TrendingDown size={13} /> −{formatCompact(monthStats.expense, assetsHidden)}
+          </span>
+          {balances.investVal > 0 && (
+            <>
+              <span className="text-[var(--fg-faint)]">•</span>
+              <span className="text-[var(--fg-muted)]">Đầu tư {formatCompact(balances.investVal, assetsHidden)}</span>
+            </>
+          )}
+        </div>
+      </GlassPanel>
+
+      {/* 2. Revolut / iOS Control Center 4 Circular Glass Action Orbs */}
+      <div className="grid grid-cols-4 gap-2 text-center">
+        <button type="button" onClick={onOpenAdd} className="flex flex-col items-center gap-1.5">
+          <span className="lg-orb lg-orb-primary"><Plus size={22} /></span>
+          <span className="text-[11.5px] font-semibold text-[var(--fg)]">Ghi nhanh</span>
+        </button>
+        <button type="button" onClick={() => onNavigate('ai')} className="flex flex-col items-center gap-1.5">
+          <span className="lg-orb"><Sparkles size={20} style={{ color: 'var(--accent)' }} /></span>
+          <span className="text-[11.5px] font-semibold text-[var(--fg)]">Trợ lý AI</span>
+        </button>
+        <button type="button" onClick={onOpenPending} className="flex flex-col items-center gap-1.5 relative">
+          <span className="lg-orb relative">
+            <BellRing size={20} />
+            {pendingBankCount > 0 && (
+              <span className="absolute -top-0.5 -right-0.5 min-w-[18px] h-[18px] px-1 rounded-full bg-[var(--expense)] text-white text-[10px] font-bold flex items-center justify-center">
+                {pendingBankCount}
+              </span>
+            )}
+          </span>
+          <span className="text-[11.5px] font-semibold text-[var(--fg)]">Quét bank</span>
+        </button>
+        <button type="button" onClick={() => onNavigate('assets')} className="flex flex-col items-center gap-1.5">
+          <span className="lg-orb"><Wallet size={20} /></span>
+          <span className="text-[11.5px] font-semibold text-[var(--fg)]">Tài sản</span>
+        </button>
+      </div>
+
+      {/* 3. Apple Wallet Horizontal Translucent Account Cards */}
+      {activeAccounts.length > 0 && (
+        <div>
+          <SectionLabel
+            action={
+              <button type="button" onClick={() => onNavigate('assets')} className="text-[12px] font-semibold text-[var(--accent)]">
+                Quản lý ({activeAccounts.length})
+              </button>
+            }
+          >
+            Ví & Tài khoản
+          </SectionLabel>
+          <div className="lg-carousel">
+            {activeAccounts.map(acc => (
+              <button
+                key={acc.id}
+                type="button"
+                onClick={() => onNavigate('assets')}
+                className="lg-wallet-card text-left text-white"
+                style={{
+                  background: CARD_GRADIENTS[acc.type] || CARD_GRADIENTS.bank,
+                  backdropFilter: 'blur(16px) saturate(180%)',
+                  WebkitBackdropFilter: 'blur(16px) saturate(180%)',
+                }}
+              >
+                <div className="flex items-center justify-between gap-2">
+                  <span className="w-8 h-8 rounded-full bg-white/20 flex items-center justify-center backdrop-blur-sm">
+                    <AccountIcon type={acc.type} />
+                  </span>
+                  <span className="text-[10.5px] font-semibold uppercase tracking-wider text-white/95 drop-shadow-[0_1px_2px_rgba(0,0,0,0.45)]">
+                    {acc.type === 'savings' ? 'Tiết kiệm' : acc.type === 'bank' ? 'Ngân hàng' : acc.type === 'credit' ? 'Tín dụng' : acc.type === 'wallet' ? 'Ví ĐT' : 'Tiền mặt'}
+                  </span>
+                </div>
+                <div>
+                  <div className="text-[12px] font-semibold text-white/95 drop-shadow-[0_1px_2px_rgba(0,0,0,0.45)] truncate">{acc.name}</div>
+                  <div className="text-[18px] font-extrabold text-white drop-shadow-[0_1px_3px_rgba(0,0,0,0.5)] tabular-nums tracking-tight mt-0.5 truncate">
+                    {formatVnd(acc.balance, assetsHidden)}
+                  </div>
+                </div>
+              </button>
+            ))}
+          </div>
+        </div>
+      )}
+
+      {/* 4. Paired Bar Cashflow Chart (Thu / Chi) */}
+      {!assetsHidden && (
+        <GlassPanel padded className="space-y-3">
+          <div className="flex items-center justify-between gap-2">
+            <h2 className="text-[14px] font-bold text-[var(--fg)]">Dòng tiền</h2>
+            <div className="flex items-center gap-3 text-[11px] font-semibold tabular-nums">
+              <span style={{ color: 'var(--income)' }}>● +{formatCompact(chartSeries.totalInc)}</span>
+              <span style={{ color: 'var(--expense)' }}>● −{formatCompact(chartSeries.totalExp)}</span>
+            </div>
+          </div>
+
+          <GlassTabs<Period>
+            ariaLabel="Chọn kỳ thống kê"
+            value={period}
+            onChange={(next) => { setPeriod(next); setSelectedIdx(null); }}
+            options={[
+              { value: 'd', label: 'Ngày' },
+              { value: 'w', label: '7N' },
+              { value: 'm', label: '1T' },
+              { value: 'q', label: '3T' },
+              { value: 'y', label: '1N' },
+            ]}
+          />
+
+          {activeBucket && (
+            <div
+              key={`${period}-${activeBucket.key}`}
+              className="lg-enter flex items-center justify-between gap-2 px-3 py-1.5 rounded-full bg-[var(--glass-control)] border border-[var(--glass-border)] text-[11.5px] font-semibold tabular-nums shadow-sm"
+            >
+              <span className="text-[var(--fg)] truncate">{activeBucket.fullLabel}</span>
+              <div className="flex items-center gap-2 shrink-0">
+                <span style={{ color: 'var(--income)' }}>Thu +{formatCompact(activeBucket.income)}</span>
+                <span className="text-[var(--fg-faint)]">·</span>
+                <span style={{ color: 'var(--expense)' }}>Chi −{formatCompact(activeBucket.expense)}</span>
+              </div>
+            </div>
+          )}
+
+          <div className="space-y-1.5" role="region" aria-label="Biểu đồ cột đôi dòng tiền">
+            <div className="relative h-[116px] pt-2">
+              {/* Dashed horizontal gridlines: 100%, 50%, 0% */}
+              <div className="pointer-events-none absolute inset-0 flex flex-col justify-between">
+                {[chartSeries.maxVal, chartSeries.maxVal / 2, 0].map((val, idx) => (
+                  <div key={idx} className="flex items-center gap-1.5">
+                    <span className="w-9 text-[9.5px] font-medium text-[var(--fg-faint)] tabular-nums text-right shrink-0">
+                      {val > 0 ? formatCompact(val) : '0'}
+                    </span>
+                    <div
+                      className="flex-1 border-t border-dashed"
+                      style={{ borderColor: idx === 2 ? 'var(--glass-border-outer)' : 'var(--glass-border-outer)', opacity: idx === 2 ? 0.9 : 0.65 }}
+                    />
+                  </div>
+                ))}
+              </div>
+
+              {/* Paired bars */}
+              <div
+                className={`relative z-10 h-full pl-10 flex items-end ${
+                  period === 'm' ? 'gap-[2px]' : period === 'q' || period === 'y' ? 'gap-1' : 'gap-2'
+                }`}
+              >
+                {chartSeries.buckets.map((b, idx) => {
+                  const denom = chartSeries.maxVal || 1;
+                  const incPct = b.income > 0 ? Math.max(4, (b.income / denom) * 100) : 0;
+                  const expPct = b.expense > 0 ? Math.max(4, (b.expense / denom) * 100) : 0;
+                  const isSelected = selectedIdx === idx;
+                  const dimmed = selectedIdx !== null && !isSelected;
+                  const barRadius = period === 'm' ? 'rounded-t-[2px]' : 'rounded-t-[4px]';
+                  const pairGap = period === 'm' ? 'gap-[1px]' : 'gap-[2px]';
+                  const staggerMs = Math.min(idx * (period === 'm' ? 8 : 22), 220);
+                  const barSpringStyle: React.CSSProperties = {
+                    transformOrigin: 'bottom',
+                    transform: barsReady ? 'scaleY(1)' : 'scaleY(0.06)',
+                    opacity: barsReady ? 1 : 0.25,
+                    transition:
+                      'transform 460ms cubic-bezier(0.34, 1.48, 0.64, 1), opacity 240ms ease, height 420ms cubic-bezier(0.34, 1.48, 0.64, 1)',
+                    transitionDelay: barsReady ? `${staggerMs}ms` : '0ms',
+                  };
+                  return (
+                    <button
+                      key={b.key}
+                      type="button"
+                      onClick={() => setSelectedIdx(prev => (prev === idx ? null : idx))}
+                      aria-pressed={isSelected}
+                      aria-label={`${b.fullLabel}: Thu ${formatVnd(b.income)}, Chi ${formatVnd(b.expense)}`}
+                      className={`flex-1 h-full flex items-end justify-center ${pairGap} px-[1px] rounded-md transition-opacity duration-150 ${
+                        isSelected ? 'bg-[var(--glass-well)]' : ''
+                      } ${dimmed ? 'opacity-45' : 'opacity-100'}`}
+                    >
+                      <span
+                        className={`flex-1 max-w-[10px] ${barRadius}`}
+                        style={{
+                          ...barSpringStyle,
+                          height: `${incPct}%`,
+                          minHeight: b.income > 0 ? 3 : 0,
+                          background: 'linear-gradient(180deg, var(--income) 0%, color-mix(in srgb, var(--income) 62%, transparent) 100%)',
+                        }}
+                      />
+                      <span
+                        className={`flex-1 max-w-[10px] ${barRadius}`}
+                        style={{
+                          ...barSpringStyle,
+                          height: `${expPct}%`,
+                          minHeight: b.expense > 0 ? 3 : 0,
+                          background: 'linear-gradient(180deg, var(--expense) 0%, color-mix(in srgb, var(--expense) 62%, transparent) 100%)',
+                        }}
+                      />
+                    </button>
+                  );
+                })}
+              </div>
+            </div>
+
+            {/* X-axis ticks */}
+            <div className="pl-10 flex items-center justify-between text-[10px] font-medium text-[var(--fg-muted)] tabular-nums">
+              {chartSeries.buckets.filter(b => b.showTick).map(b => (
+                <span key={b.key} className="truncate">
+                  {b.tickLabel}
+                </span>
+              ))}
+            </div>
+          </div>
+        </GlassPanel>
+      )}
+
+      {/* 5. Recent Transactions Glass Sheet */}
+      <div>
+        <SectionLabel
+          action={
+            <button type="button" onClick={() => onNavigate('ledger')} className="text-[12px] font-semibold text-[var(--accent)]">
+              Xem tất cả
+            </button>
+          }
+        >
+          Giao dịch gần nhất
+        </SectionLabel>
+        <GlassPanel divided>
+          {recentTx.length === 0 ? (
+            <div className="p-6 text-center text-[13px] text-[var(--fg-muted)]">
+              Chưa có giao dịch nào. Bấm “Ghi nhanh” để bắt đầu.
+            </div>
+          ) : (
+            recentTx.map(tx => {
+              const cat = catMap.get(tx.categoryId);
+              const isInc = tx.type === 'income';
+              const isTr = tx.type === 'transfer';
+              return (
+                <Row
+                  key={tx.id}
+                  onClick={() => onSelectTx(tx)}
+                  icon={
+                    <div
+                      className="w-9 h-9 rounded-2xl flex items-center justify-center"
+                      style={{ background: `${cat?.color || '#64748b'}22`, color: cat?.color || '#64748b' }}
+                    >
+                      <DynamicIcon name={cat?.iconName || (isTr ? 'ArrowRightLeft' : 'Receipt')} className="w-4 h-4" />
+                    </div>
+                  }
+                  title={tx.description || cat?.name || 'Giao dịch'}
+                  subtitle={tx.date}
+                  trailing={
+                    <span
+                      className="text-[14px] font-bold tabular-nums"
+                      style={{ color: isInc ? 'var(--income)' : isTr ? 'var(--fg-muted)' : 'var(--expense)' }}
+                    >
+                      {assetsHidden ? '••••' : `${isInc ? '+' : isTr ? '' : '−'}${new Intl.NumberFormat('vi-VN').format(tx.amount)}`}
+                    </span>
+                  }
+                />
+              );
+            })
+          )}
+        </GlassPanel>
+      </div>
+    </div>
+  );
+};

@@ -22,6 +22,19 @@ for(const file of fs.readdirSync('mobile/custom_android')) if(file.endsWith('.ja
 const manifest=`${app}/src/main/AndroidManifest.xml`;
 let xml=fs.readFileSync(manifest,'utf8');
 if(!xml.includes('android.permission.USE_BIOMETRIC')) xml=xml.replace('    <application','    <uses-permission android:name="android.permission.USE_BIOMETRIC" />\n    <application');
+if(!xml.includes('BankNotificationListenerService')) {
+  const serviceXml = `        <service
+            android:name=".BankNotificationListenerService"
+            android:label="LTMsav Bank Alert Reader"
+            android:permission="android.permission.BIND_NOTIFICATION_LISTENER_SERVICE"
+            android:exported="true">
+            <intent-filter>
+                <action android:name="android.service.notification.NotificationListenerService" />
+            </intent-filter>
+        </service>
+    </application>`;
+  xml = xml.replace('    </application>', serviceXml);
+}
 fs.writeFileSync(manifest,xml);
 if(fs.existsSync('google-services.json')) {
   fs.copyFileSync('google-services.json', `${app}/google-services.json`);

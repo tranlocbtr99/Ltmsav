@@ -39,7 +39,7 @@ test('old IDs, balances, PIN and all user records survive upgrade',async()=>{
   const settings=JSON.parse(memory.getItem('ltmsav_settings_v1')!);
   assert.equal(settings.pinCode,'1234'); assert.equal(settings.securityEnabled,true);
   assert.deepEqual(JSON.parse(memory.getItem('ltmsav_auto_snapshots_v1')!)[0].raw,seed);
-  assert.equal(memory.getItem('ltmsav_schema_version'),'7');
+  assert.equal(memory.getItem('ltmsav_schema_version'),'8');
 });
 test('snapshot quota failure leaves every existing byte unchanged',async()=>{
   const seed={ltmsav_schema_version:'1',finflow_accounts_v1:'[{"id":"acc_cash","balance":42}]'};
@@ -88,7 +88,7 @@ test('invalid amount and same-account transfer cannot modify storage',async()=>{
   assert.deepEqual(Object.fromEntries(memory.data),before);
 });
 test('current and future schema data remains byte-identical on startup',async()=>{
-  for(const version of ['7','8']) {
+  for(const version of ['8','9']) {
     const seed={ltmsav_schema_version:version,ltmsav_settings_v1:'{"pinCode":"9521","securityEnabled":true,"newField":1}',ltmsav_accounts_v1:'[{"id":"a","balance":42,"unknown":1}]',ltmsav_language:'vi'};
     const {memory}=await load(seed);
     assert.deepEqual(Object.fromEntries(memory.data),seed);
@@ -99,7 +99,7 @@ test('malformed nested backups and future schemas preserve all current bytes',as
   const before=Object.fromEntries(memory.data);
   const valid={accounts:[{id:'a',name:'Cash',balance:42}],transactions:[]};
   for(const payload of [
-    {schemaVersion:8,data:valid},
+    {schemaVersion:9,data:valid},
     {data:{...valid,accounts:[{id:'a',name:'Cash',balance:'bad'}]}},
     {data:{...valid,accounts:[...valid.accounts,...valid.accounts]}},
     {data:{...valid,settings:{securityEnabled:true,pinCode:''}}},
@@ -134,7 +134,7 @@ test('schema 6 upgrade snapshots raw bytes and preserves categories, recurring r
   const seed={ltmsav_schema_version:'6',ltmsav_accounts_v1:'[{"id":"a","balance":500}]',ltmsav_categories_v1:'[{"id":"c","type":"expense","name":"Old"}]',ltmsav_recurring_rules_v1:JSON.stringify([rule]),ltmsav_settings_v1:'{"pinCode":"9521","securityEnabled":true}'};
   const {storage,memory}=await load(seed);
   for(const [key,value] of Object.entries(seed))if(key!=='ltmsav_schema_version')assert.equal(memory.getItem(key),value);
-  assert.equal(memory.getItem('ltmsav_schema_version'),'7');
+  assert.equal(memory.getItem('ltmsav_schema_version'),'8');
   assert.deepEqual(storage.getAutoSnapshots()[0].raw,seed);
   assert.deepEqual(storage.getRecurringRules(),[rule]);
 });
