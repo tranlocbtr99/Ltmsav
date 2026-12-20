@@ -68,26 +68,27 @@ export function classifyAiIntent(
     return 'general_chat';
   }
 
-  // Questions mentioning a real user account name + finance question (or asking balance/status)
-  if (mentions.length > 0 && (isQuestionOrHypothetical || hasFinanceTerm)) {
-    // Special case: "mua laptop 20tr bang VCB co nen khong?" -> personal_finance
-    return 'personal_finance';
-  }
-
-  // 2. Quick transaction command: has explicit money, a transaction verb, and is NOT a question/hypothetical.
+  // 2. Quick transaction command MUST be checked BEFORE personal_finance,
+  //    so statements mentioning account names containing finance nouns (e.g.
+  //    "Chi 6tr250 tiền tiết kiệm ngân hàng để mua điện thoại") always become
+  //    real draft cards instead of conversational text.
   if (values.length >= 1 && TRANSACTION_VERB_PATTERN.test(s) && !isQuestionOrHypothetical) {
     return 'transaction_command';
   }
 
-  // Also catch explicit non-money commands like "an trua" only if it is very short?
-  // No — keep short general chat safe; only route explicit transaction drafts with money or account transfer.
+  // Also catch explicit account transfers with money.
   if (
     !isQuestionOrHypothetical &&
-    /\b(chuyen|rut|nap)\b/.test(s) &&
+    /\b(chuyen|rut|nap|gui)\b/.test(s) &&
     mentions.length >= 2 &&
     values.length >= 1
   ) {
     return 'transaction_command';
+  }
+
+  // Questions mentioning a real user account name + finance question (or asking balance/status)
+  if (mentions.length > 0 && (isQuestionOrHypothetical || hasFinanceTerm)) {
+    return 'personal_finance';
   }
 
   // 3. Personal finance query: either explicit standalone phrase OR owner + finance term

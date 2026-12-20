@@ -137,4 +137,12 @@ test('overlapping account names resolve to exact or longest wallet match', () =>
   const r3 = parseVietnameseFinancialCommand('Chi 120k bằng MB bank', realNames, cats);
   assert.equal(r3.commands?.[0].account, 'MB bank');
   assert.equal(r3.commands?.[0].amount, 120000);
+
+  const cmdText = 'Chi 6tr250 tiền tiết kiệm ngân hàng để mua điện thoại';
+  assert.equal(classifyAiIntent(cmdText, realNames), 'transaction_command');
+  const r4 = parseVietnameseFinancialCommand(cmdText, realNames, cats);
+  assert.equal(r4.commands?.[0].kind, 'expense');
+  assert.equal(r4.commands?.[0].amount, 6250000);
+  assert.equal(r4.commands?.[0].account, 'Tiết kiệm ngân hàng');
+  assert.equal(r4.clarification_question, null);
 });
