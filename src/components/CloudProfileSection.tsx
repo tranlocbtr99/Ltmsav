@@ -1,7 +1,7 @@
 import React, { useEffect, useState } from 'react';
 import { CloudUpload, CloudDownload, Lock, LogOut, Trash2, UserRound, ChevronDown } from 'lucide-react';
 import { AppSettings, CloudAccountProfile } from '../types';
-import { CloudBackupMeta, cloudClient } from '../services/cloudClient';
+import { CloudBackupMeta, DEFAULT_CLOUD_API_BASE_URL, cloudClient } from '../services/cloudClient';
 import { GlassButton, GlassPanel, GlassTabs } from '../ui/glass';
 import release from '../../release.json';
 
@@ -20,7 +20,8 @@ export const CloudProfileSection: React.FC<CloudProfileSectionProps> = ({
   onRestoreBackupJson,
   onToast,
 }) => {
-  const [apiBase, setApiBase] = useState(settings.cloudApiBaseUrl || '');
+  const [apiBase, setApiBase] = useState(settings.cloudApiBaseUrl || DEFAULT_CLOUD_API_BASE_URL);
+  const [showAdvancedServer, setShowAdvancedServer] = useState(false);
   const [mode, setMode] = useState<'login' | 'register'>('login');
   const [username, setUsername] = useState('');
   const [nickname, setNickname] = useState('');
@@ -32,31 +33,32 @@ export const CloudProfileSection: React.FC<CloudProfileSectionProps> = ({
   const [expanded, setExpanded] = useState(false);
 
   const token = settings.cloudToken || '';
+  const activeBase = (settings.cloudApiBaseUrl || DEFAULT_CLOUD_API_BASE_URL).trim().replace(/\/+$/, '');
 
   useEffect(() => {
-    if (!settings.cloudApiBaseUrl || !token) {
+    if (!token) {
       setUser(null);
       setMeta(null);
       return;
     }
-    cloudClient.getMe(settings.cloudApiBaseUrl, token)
+    cloudClient.getMe(activeBase, token)
       .then(async res => {
         setUser(res.user);
         setExpanded(true);
-        const m = await cloudClient.getBackupMeta(settings.cloudApiBaseUrl!, token);
+        const m = await cloudClient.getBackupMeta(activeBase, token);
         setMeta(m);
       })
       .catch(() => {
         setUser(null);
         setMeta(null);
       });
-  }, [settings.cloudApiBaseUrl, token]);
+  }, [activeBase, token]);
 
   const handleAuth = async (e: React.FormEvent) => {
     e.preventDefault();
-    const base = apiBase.trim().replace(/\/+$/, '');
-    if (!base) {
-      onToast?.('Nhập URL Backend Cloudflare Worker trước.');
+    const base = (showAdvancedServer ? apiBase : activeBase).trim().replace(/\/+$/, '') || DEFAULT_CLOUD_API_BASE_URL;
+    if (!username.trim() || !password) {
+      onToast?.('Vui lòng nhập tên đăng nhập và mật khẩu.');
       return;
     }
     setBusy(true);
@@ -77,8 +79,8 @@ export const CloudProfileSection: React.FC<CloudProfileSectionProps> = ({
   };
 
   const handleLogout = async () => {
-    if (settings.cloudApiBaseUrl && token) {
-      try { await cloudClient.logout(settings.cloudApiBaseUrl, token); } catch {}
+    if (token) {
+      try { await cloudClient.logout(activeBase, token); } catch {}
     }
     onUpdateSettings({ ...settings, cloudToken: '' });
     setUser(null);
@@ -86,7 +88,7 @@ export const CloudProfileSection: React.FC<CloudProfileSectionProps> = ({
   };
 
   const handleUpload = async () => {
-    if (!settings.cloudApiBaseUrl || !token) return;
+    if (!token) return;
     if (settings.cloudBackupE2eEnabled && passphrase.length < 4) {
       onToast?.('Nhập mật khẩu mã hóa E2E (tối thiểu 4 ký tự) trước khi sao lưu.');
       return;
@@ -95,7 +97,7 @@ export const CloudProfileSection: React.FC<CloudProfileSectionProps> = ({
     try {
       const json = onGetBackupJson();
       const res = await cloudClient.uploadBackup(
-        settings.cloudApiBaseUrl,
+        activeBase,
         token,
         json,
         { schemaVersion: 8, appVersion: release.versionName },
@@ -111,11 +113,11 @@ export const CloudProfileSection: React.FC<CloudProfileSectionProps> = ({
   };
 
   const handleRestore = async () => {
-    if (!settings.cloudApiBaseUrl || !token) return;
+    if (!token) return;
     setBusy(true);
     try {
       const json = await cloudClient.downloadBackup(
-        settings.cloudApiBaseUrl,
+        activeBase,
         token,
         meta?.isEncrypted ? passphrase : undefined
       );
@@ -129,10 +131,10 @@ export const CloudProfileSection: React.FC<CloudProfileSectionProps> = ({
   };
 
   const handleDeleteBackup = async () => {
-    if (!settings.cloudApiBaseUrl || !token) return;
+    if (!token) return;
     setBusy(true);
     try {
-      await cloudClient.deleteBackup(settings.cloudApiBaseUrl, token);
+      await cloudClient.deleteBackup(activeBase, token);
       setMeta({ exists: false });
       onToast?.('Đã xóa bản sao lưu trên Cloud.');
     } catch (err: any) {
@@ -177,12 +179,6 @@ export const CloudProfileSection: React.FC<CloudProfileSectionProps> = ({
               <p className="text-[12px] text-[var(--fg-muted)] leading-relaxed">
                 Đăng nhập bằng tài khoản LTMsav riêng (không phụ thuộc Google). Mỗi lần sao lưu sẽ <strong className="text-[var(--fg)]">tự động xóa bản cũ</strong>, chỉ giữ 1 bản mới nhất.
               </p>
-              <input
-                value={apiBase}
-                onChange={e => setApiBase(e.target.value)}
-                placeholder="URL Worker (VD: https://ltmsav-api.xxx.workers.dev)"
-                className="lg-input"
-              />
               <GlassTabs<'login' | 'register'>
                 ariaLabel="Chế độ tài khoản Cloud"
                 value={mode}
@@ -216,6 +212,21 @@ export const CloudProfileSection: React.FC<CloudProfileSectionProps> = ({
               <GlassButton type="submit" variant="primary" disabled={busy} className="w-full">
                 {mode === 'login' ? 'Đăng nhập LTMsav Cloud' : 'Tạo tài khoản LTMsav Cloud'}
               </GlassButton>
+              <button
+                type="button"
+                onClick={() => setShowAdvancedServer(v => !v)}
+                className="w-full text-center text-[11px] text-[var(--fg-muted)] hover:text-[var(--fg)] pt-0.5"
+              >
+                {showAdvancedServer ? 'Ẩn tùy chọn máy chủ' : 'Tùy chọn máy chủ nâng cao'}
+              </button>
+              {showAdvancedServer && (
+                <input
+                  value={apiBase}
+                  onChange={e => setApiBase(e.target.value)}
+                  placeholder={DEFAULT_CLOUD_API_BASE_URL}
+                  className="lg-input"
+                />
+              )}
             </form>
           ) : (
             <div className="space-y-3">

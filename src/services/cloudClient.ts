@@ -11,6 +11,8 @@ export interface CloudBackupMeta {
   updatedAt?: string;
 }
 
+export const DEFAULT_CLOUD_API_BASE_URL = 'https://ltmsav-api.tranlocbtr99.workers.dev';
+
 export interface AuthResult {
   token: string;
   user: CloudAccountProfile;
