@@ -16,7 +16,62 @@ const unique = (value: unknown, items: Named[]) => { if (typeof value !== 'strin
 const aliases: Record<string, string[]> = { vietcombank: ['vcb', 'vietcom'], techcombank: ['tcb', 'techcom'], bidv: ['bidv'], momo: ['momo'], zalopay: ['zalopay'], 'tien mat': ['tien mat', 'cash'] };
 export function mentionedAccounts(text: string, names: string[]) {
     const s = fold(text);
-    return names.map(name => { const n = fold(name), terms = [n, ...Object.entries(aliases).filter(([key]) => n.includes(key)).flatMap(([, v]) => v)]; const positions = terms.map(t => s.search(new RegExp('(?<![a-z0-9_])' + escapePattern(t) + '(?![a-z0-9_])'))).filter(i => i >= 0); return { name, index: positions.length ? Math.min(...positions) : -1 }; }).filter(x => x.index >= 0).sort((a, b) => a.index - b.index);
+    const hits: { name: string; index: number; start: number; end: number; exact: boolean }[] = [];
+
+    for (const name of names) {
+        const n = fold(name);
+        if (!n) continue;
+        const aliasTerms = Object.entries(aliases)
+            .filter(([key]) => n === key || (n.includes(key) && !names.some(other => other !== name && fold(other) === key)))
+            .flatMap(([, v]) => v);
+        const terms = Array.from(new Set([n, ...aliasTerms]));
+        let best: { start: number; end: number; exact: boolean } | null = null;
+
+        for (const t of terms) {
+            if (!t) continue;
+            const re = new RegExp('(?<![a-z0-9_])' + escapePattern(t) + '(?![a-z0-9_])', 'g');
+            let m: RegExpExecArray | null;
+            while ((m = re.exec(s)) !== null) {
+                const start = m.index;
+                const end = start + m[0].length;
+                const exact = t === n;
+                if (
+                    !best ||
+                    (end - start > best.end - best.start) ||
+                    (end - start === best.end - best.start && exact && !best.exact) ||
+                    (end - start === best.end - best.start && exact === best.exact && start < best.start)
+                ) {
+                    best = { start, end, exact };
+                }
+            }
+        }
+
+        if (best) {
+            hits.push({ name, index: best.start, start: best.start, end: best.end, exact: best.exact });
+        }
+    }
+
+    // If a longer account name completely covers a shorter match at the same span
+    // (e.g. "tiết kiệm tiền mặt" covering "tiền mặt"), keep only the longer specific match.
+    const filtered = hits.filter(h =>
+        !hits.some(o =>
+            o.name !== h.name &&
+            o.start <= h.start &&
+            o.end >= h.end &&
+            (o.end - o.start > h.end - h.start)
+        )
+    );
+
+    // If any account matched by its exact full name while another only matched by alias,
+    // prefer the exact matches so aliases never hijack a real account name.
+    const hasExact = filtered.some(h => h.exact);
+    const nonOverlappingExact = hasExact
+        ? filtered.filter(h => h.exact || !filtered.some(e => e.exact && e.start <= h.start && e.end >= h.end))
+        : filtered;
+
+    return nonOverlappingExact
+        .map(({ name, index }) => ({ name, index }))
+        .sort((a, b) => a.index - b.index);
 }
 const wordDigits: Record<string, number> = { mot: 1, hai: 2, ba: 3, bon: 4, tu: 4, nam: 5, lam: 5, sau: 6, bay: 7, tam: 8, chin: 9 };
 function writtenMoney(text: string): string {

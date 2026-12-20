@@ -1,7 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { classifyAiIntent } from '../src/services/aiIntentRouter';
-import { processAiMessage } from '../src/services/aiParser';
+import { processAiMessage, parseVietnameseFinancialCommand } from '../src/services/aiParser';
 
 const accounts = [
   { id: 'vcb', name: 'Vietcombank', type: 'bank' as const, balance: 12345678, currency: 'VND', iconName: 'Landmark', color: '#000' },
@@ -118,4 +118,23 @@ test('personal_finance attaches financial snapshot and honors aiRedactPii', asyn
   assert.ok(capturedBody.context);
   assert.equal(capturedBody.context.accounts[0].name, 'Tài khoản #1');
   assert.equal(capturedBody.context.liquidCashVnd, 12900678);
+});
+
+test('overlapping account names resolve to exact or longest wallet match', () => {
+  const realNames = ['Tiết kiệm tiền mặt', 'Tiền mặt', 'Ngân hàng', 'Tiết kiệm ngân hàng', 'MB bank'];
+  const cats = ['Ăn uống', 'Lương'];
+
+  const r1 = parseVietnameseFinancialCommand('45k ăn tối bằng tiền mặt', realNames, cats);
+  assert.equal(r1.commands?.[0].account, 'Tiền mặt');
+  assert.equal(r1.commands?.[0].amount, 45000);
+  assert.equal(r1.clarification_question, null);
+
+  const r2 = parseVietnameseFinancialCommand('Chuyển 500k từ Tiền mặt sang Tiết kiệm tiền mặt', realNames, cats);
+  assert.equal(r2.commands?.[0].kind, 'transfer');
+  assert.equal(r2.commands?.[0].account, 'Tiền mặt');
+  assert.equal(r2.commands?.[0].account_to, 'Tiết kiệm tiền mặt');
+
+  const r3 = parseVietnameseFinancialCommand('Chi 120k bằng MB bank', realNames, cats);
+  assert.equal(r3.commands?.[0].account, 'MB bank');
+  assert.equal(r3.commands?.[0].amount, 120000);
 });
