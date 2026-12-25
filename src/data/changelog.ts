@@ -9,10 +9,11 @@ export const APP_CHANGELOG: ChangelogEntry[] = [
   {
     version: '1.0.0.7',
     date: '2026-12-25',
-    title: 'Linh Thú 3D AI Thực Thụ (UV-Textured .glb) & Ánh Sáng PBR Studio',
+    title: 'Linh Thú 3D Thủy Mặc Trung Thực · Nghiêng 3D Relief & Xoay 360° (.glb)',
     highlights: [
-      'Nâng cấp toàn bộ 16 mô hình Linh thú 3D (.glb) được dựng trực tiếp bằng AI 3D từ bộ tranh Thủy Mặc Cửu Vĩ & Bạch Long với độ chi tiết và màu sắc sát bản 2D nhất.',
-      'Tích hợp ánh sáng môi trường PBR IBL (RoomEnvironment), chuyển động lơ lửng/hô hấp tự nhiên, hạt linh khí 3D quay quanh và vòng sen ngọc phát sáng.',
+      'Nâng cấp sảnh Linh thú lên công nghệ 3D Relief WebGL trung thực 100% với tranh Thủy Mặc Cửu Vĩ & Bạch Long (16 cấp sắc nét, nghiêng tương tác ±26°, hạt linh khí 3D, đài sen ngọc phát sáng và ánh lụa chuyển động).',
+      'Giữ trọn chế độ xoay 360° (.glb) cho 3 mô hình AI 3D rắn chắc đẹp nhất (Cửu Vĩ Lv.3, Lv.4, Lv.8) với ánh sáng PBR IBL dịu mắt cùng bộ nhập mô hình .glb tùy chỉnh (Meshy/Tripo3D/Blender) cho bất kỳ cấp nào.',
+      'Tối ưu dung lượng APK gọn nhẹ hơn bằng cách loại bỏ hoàn toàn các mô hình 3D bị rỗng/lỗi.',
       'Sửa triệt để lỗi cắt chữ tab "Chuyển" trên hộp thoại Thêm/Sửa giao dịch ở màn hình 390px.',
     ],
   },

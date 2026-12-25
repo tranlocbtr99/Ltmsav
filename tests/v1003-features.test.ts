@@ -47,11 +47,15 @@ test('petEngine scales across all 8 distinct evolution stages for both Cửu Vĩ
     assert.equal(sf.level, c.level);
     assert.equal(sf.stage.title, c.fox);
     assert.equal(sf.stage.imageSrc, `/art/pet/fox-lv${c.level}.jpg`);
+    assert.equal(sf.stage.cutoutSrc, `/art/pet/cutout/fox-lv${c.level}.png`);
     assert.equal(sf.stage.modelSrc, `/models/pet/fox-lv${c.level}.glb`);
+    assert.equal(sf.stage.hasBuiltInGlb, [3, 4, 8].includes(c.level));
     assert.equal(sd.level, c.level);
     assert.equal(sd.stage.title, c.dragon);
-    assert.equal(sd.stage.modelSrc, `/models/pet/dragon-lv${c.level}.glb`);
     assert.equal(sd.stage.imageSrc, `/art/pet/dragon-lv${c.level}.jpg`);
+    assert.equal(sd.stage.cutoutSrc, `/art/pet/cutout/dragon-lv${c.level}.png`);
+    assert.equal(sd.stage.modelSrc, `/models/pet/dragon-lv${c.level}.glb`);
+    assert.equal(sd.stage.hasBuiltInGlb, false);
   }
 });
 
@@ -161,52 +165,61 @@ test('isValidGlbBytes validates glTF 2.0 binary magic, version, and chunk bounds
   assert.equal(isValidGlbBytes(badChunkLen), false);
 });
 
-test('all 16 committed AI 3D pet .glb files exist with valid glTF 2.0 layout and >= 50 KB each', () => {
+test('verified 360 AI .glb models (fox-lv3, fox-lv4, fox-lv8) pass strict glTF 2.0 checks', () => {
   const modelDir = path.resolve(process.cwd(), 'public', 'models', 'pet');
+  const verifiedFiles = ['fox-lv3.glb', 'fox-lv4.glb', 'fox-lv8.glb'];
   let totalBytes = 0;
 
+  for (const name of verifiedFiles) {
+    const filePath = path.join(modelDir, name);
+    assert.ok(fs.existsSync(filePath), `Missing verified model ${name}`);
+    const buf = fs.readFileSync(filePath);
+    assert.ok(buf.byteLength >= 50_000, `${name} too small: ${buf.byteLength} bytes`);
+
+    const bytes = new Uint8Array(buf.buffer, buf.byteOffset, buf.byteLength);
+    assert.equal(isValidGlbBytes(bytes), true, `Invalid GLB header in ${name}`);
+
+    const dv = new DataView(buf.buffer, buf.byteOffset, buf.byteLength);
+    assert.equal(dv.getUint32(0, true), 0x46546c67);
+    assert.equal(dv.getUint32(4, true), 2);
+    assert.equal(dv.getUint32(8, true), buf.byteLength);
+
+    const jsonChunkLen = dv.getUint32(12, true);
+    assert.equal(dv.getUint32(16, true), 0x4e4f534a);
+    assert.equal(jsonChunkLen % 4, 0, 'JSON chunk length must be 4-byte aligned');
+
+    const gltf = JSON.parse(buf.subarray(20, 20 + jsonChunkLen).toString('utf8'));
+    assert.equal(gltf.asset?.version, '2.0');
+    assert.ok((gltf.meshes || []).length > 0, `Missing meshes in ${name}`);
+    assert.ok((gltf.accessors || []).length > 0, `Missing accessors in ${name}`);
+
+    for (const bv of gltf.bufferViews || []) {
+      assert.equal((bv.byteOffset || 0) % 4, 0, `Unaligned bufferView in ${name}`);
+    }
+
+    const binOffset = 20 + jsonChunkLen;
+    const binChunkLen = dv.getUint32(binOffset, true);
+    assert.equal(dv.getUint32(binOffset + 4, true), 0x004e4942);
+    assert.equal(binChunkLen % 4, 0, 'BIN chunk length must be 4-byte aligned');
+    assert.equal(binOffset + 8 + binChunkLen, buf.byteLength);
+
+    totalBytes += buf.byteLength;
+  }
+  assert.ok(totalBytes >= 500_000, 'Verified GLB pack looks unexpectedly tiny');
+});
+
+test('all 16 pet RGBA cutout PNGs exist with valid PNG signature', () => {
+  const cutoutDir = path.resolve(process.cwd(), 'public', 'art', 'pet', 'cutout');
+  const pngSig = [0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a];
   for (const prefix of ['fox', 'dragon']) {
     for (let lv = 1; lv <= 8; lv++) {
-      const filePath = path.join(modelDir, `${prefix}-lv${lv}.glb`);
-      assert.ok(fs.existsSync(filePath), `Missing ${prefix}-lv${lv}.glb`);
-      const buf = fs.readFileSync(filePath);
-      assert.ok(buf.byteLength >= 50_000, `${prefix}-lv${lv}.glb too small: ${buf.byteLength} bytes`);
-
-      const bytes = new Uint8Array(buf.buffer, buf.byteOffset, buf.byteLength);
-      assert.equal(isValidGlbBytes(bytes), true, `Invalid GLB header in ${prefix}-lv${lv}.glb`);
-
-      const dv = new DataView(buf.buffer, buf.byteOffset, buf.byteLength);
-      const magic = dv.getUint32(0, true);
-      const version = dv.getUint32(4, true);
-      const declaredLen = dv.getUint32(8, true);
-      assert.equal(magic, 0x46546c67);
-      assert.equal(version, 2);
-      assert.equal(declaredLen, buf.byteLength);
-
-      const jsonChunkLen = dv.getUint32(12, true);
-      const jsonChunkType = dv.getUint32(16, true);
-      assert.equal(jsonChunkType, 0x4e4f534a);
-      assert.equal(jsonChunkLen % 4, 0, 'JSON chunk length must be 4-byte aligned');
-
-      const jsonText = buf.subarray(20, 20 + jsonChunkLen).toString('utf8');
-      const gltf = JSON.parse(jsonText);
-      assert.equal(gltf.asset?.version, '2.0');
-      assert.ok((gltf.meshes || []).length > 0, `Missing meshes in ${prefix}-lv${lv}.glb`);
-      assert.ok((gltf.accessors || []).length > 0, `Missing accessors in ${prefix}-lv${lv}.glb`);
-
-      for (const bv of gltf.bufferViews || []) {
-        assert.equal((bv.byteOffset || 0) % 4, 0, `Unaligned bufferView in ${prefix}-lv${lv}.glb`);
+      const fp = path.join(cutoutDir, `${prefix}-lv${lv}.png`);
+      assert.ok(fs.existsSync(fp), `Missing cutout PNG ${prefix}-lv${lv}.png`);
+      const buf = fs.readFileSync(fp);
+      assert.ok(buf.byteLength >= 8_000, `Cutout PNG too small: ${prefix}-lv${lv}.png`);
+      for (let i = 0; i < pngSig.length; i++) {
+        assert.equal(buf[i], pngSig[i], `Invalid PNG signature in ${prefix}-lv${lv}.png`);
       }
-
-      const binOffset = 20 + jsonChunkLen;
-      const binChunkLen = dv.getUint32(binOffset, true);
-      const binChunkType = dv.getUint32(binOffset + 4, true);
-      assert.equal(binChunkType, 0x004e4942);
-      assert.equal(binChunkLen % 4, 0, 'BIN chunk length must be 4-byte aligned');
-      assert.equal(binOffset + 8 + binChunkLen, buf.byteLength);
-
-      totalBytes += buf.byteLength;
     }
   }
-  assert.ok(totalBytes >= 800_000, 'Committed AI GLB pack looks unexpectedly tiny');
 });

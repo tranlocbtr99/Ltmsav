@@ -26,6 +26,7 @@ import {
   clearAllCustomPetModels,
   deleteCustomPetModel,
   listCustomPetModels,
+  makePetModelKey,
   saveCustomPetModel,
 } from '../services/petCustomModelStore';
 import { SavingsPetAvatar } from './SavingsPetAvatar';
@@ -59,7 +60,7 @@ export const SavingsPetHabitat: React.FC<SavingsPetHabitatProps> = ({
   onSavePetConfig,
   onToast,
 }) => {
-  const [viewMode, setViewMode] = useState<'3d' | '2d'>('3d');
+  const [viewMode, setViewMode] = useState<'relief' | 'glb' | '2d'>('relief');
   const [bouncing, setBouncing] = useState(false);
   const [hearts, setHearts] = useState<number[]>([]);
   const [customBubble, setCustomBubble] = useState<string | null>(null);
@@ -94,16 +95,34 @@ export const SavingsPetHabitat: React.FC<SavingsPetHabitatProps> = ({
     (previewLevel !== null ? status.stages.find(s => s.level === previewLevel) : null) || status.stage;
   const isPreviewing = previewLevel !== null && previewLevel !== status.level;
 
+  const customModelKeys = useMemo(
+    () => new Set(customModels.map(m => m.key)),
+    [customModels]
+  );
+  const canShow360 =
+    displayedStage.hasBuiltInGlb ||
+    customModelKeys.has(makePetModelKey(pet.species, displayedStage.id));
+
   const refreshCustomModels = async () => {
     const list = await listCustomPetModels();
     setCustomModels(list);
   };
 
   useEffect(() => {
+    void refreshCustomModels();
+  }, [customModelRevision]);
+
+  useEffect(() => {
     if (configSheet) {
       void refreshCustomModels();
     }
   }, [configSheet]);
+
+  useEffect(() => {
+    if (viewMode === 'glb' && !canShow360) {
+      setViewMode('relief');
+    }
+  }, [viewMode, canShow360]);
 
   const handlePetClick = () => {
     setBouncing(true);
@@ -318,12 +337,22 @@ export const SavingsPetHabitat: React.FC<SavingsPetHabitatProps> = ({
             <div className="sm-pet-mode-toggle" role="group" aria-label="Chế độ hiển thị linh thú">
               <button
                 type="button"
-                aria-pressed={viewMode === '3d'}
-                data-active={viewMode === '3d' || undefined}
-                onClick={() => setViewMode('3d')}
+                aria-pressed={viewMode === 'relief'}
+                data-active={viewMode === 'relief' || undefined}
+                onClick={() => setViewMode('relief')}
               >
                 3D
               </button>
+              {canShow360 && (
+                <button
+                  type="button"
+                  aria-pressed={viewMode === 'glb'}
+                  data-active={viewMode === 'glb' || undefined}
+                  onClick={() => setViewMode('glb')}
+                >
+                  360°
+                </button>
+              )}
               <button
                 type="button"
                 aria-pressed={viewMode === '2d'}
@@ -362,14 +391,15 @@ export const SavingsPetHabitat: React.FC<SavingsPetHabitatProps> = ({
           )}
         </div>
 
-        {/* Interactive Hero Stage (3D WebGL default, 2D Painterly fallback/toggle) */}
+        {/* Interactive Hero Stage (3D Relief default, optional 360° AI/custom .glb, 2D portrait) */}
         <div className="relative z-10 flex flex-col justify-center items-center py-1.5">
           <div className="relative w-full flex justify-center items-center">
-            {viewMode === '3d' ? (
+            {viewMode === 'relief' || viewMode === 'glb' ? (
               <SavingsPet3DViewer
                 species={pet.species}
                 stage={displayedStage.id}
                 mood={isPreviewing ? 'happy' : status.mood}
+                viewMode={viewMode}
                 bouncing={bouncing}
                 onTap={handlePetClick}
                 customModelRevision={customModelRevision}
@@ -403,7 +433,12 @@ export const SavingsPetHabitat: React.FC<SavingsPetHabitatProps> = ({
             ))}
           </div>
 
-          {viewMode === '3d' && (
+          {viewMode === 'relief' && (
+            <p className="sm-pet-3d-hint" aria-hidden="true">
+              Nghiêng 3D · Chạm để vuốt ve
+            </p>
+          )}
+          {viewMode === 'glb' && (
             <p className="sm-pet-3d-hint" aria-hidden="true">
               Vuốt xoay 360° · Chạm để vuốt ve
             </p>
@@ -761,7 +796,7 @@ export const SavingsPetHabitat: React.FC<SavingsPetHabitatProps> = ({
               )}
             </div>
             <p className="text-[11px] text-[var(--fg-muted)] leading-relaxed">
-              Thay thế ngoại hình 3D ngoại tuyến cho từng cấp độ bằng tệp <strong>.glb</strong> (glTF 2.0, tối đa 25 MB). Lưu trữ an toàn trong IndexedDB.
+              Nhập tệp <strong>.glb</strong> (Meshy / Tripo3D / Blender, tối đa 25 MB) để mở chế độ xoay <strong>360°</strong> cho bất kỳ cấp độ Lv.1–Lv.8 nào.
             </p>
 
             <div className="flex items-center gap-2">
@@ -774,7 +809,7 @@ export const SavingsPetHabitat: React.FC<SavingsPetHabitatProps> = ({
               >
                 {editStages.map(st => (
                   <option key={st.id} value={st.id}>
-                    Lv.{st.level} · {st.title}
+                    Lv.{st.level} · {st.title}{st.hasBuiltInGlb ? ' (có sẵn 360°)' : ''}
                   </option>
                 ))}
               </select>

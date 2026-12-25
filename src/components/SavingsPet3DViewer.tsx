@@ -8,10 +8,13 @@ import { PetMood, PetStageId, getPetStagesForSpecies } from '../services/petEngi
 import { getCustomPetModel } from '../services/petCustomModelStore';
 import { SavingsPetAvatar } from './SavingsPetAvatar';
 
+export type Pet3DViewMode = 'relief' | 'glb';
+
 interface SavingsPet3DViewerProps {
   species: SavingsPetSpecies;
   stage: PetStageId;
   mood: PetMood;
+  viewMode?: Pet3DViewMode;
   bouncing?: boolean;
   onTap?: () => void;
   /** Increment to force reloading when a custom .glb is imported or reset. */
@@ -71,10 +74,174 @@ function createSoftGlowSpriteTexture(): THREE.CanvasTexture | null {
   }
 }
 
+function createSoftShadowTexture(): THREE.CanvasTexture | null {
+  try {
+    const c = document.createElement('canvas');
+    c.width = 128;
+    c.height = 128;
+    const ctx = c.getContext('2d');
+    if (!ctx) return null;
+    const grad = ctx.createRadialGradient(64, 64, 8, 64, 64, 60);
+    grad.addColorStop(0, 'rgba(8,10,16,0.52)');
+    grad.addColorStop(0.55, 'rgba(8,10,16,0.22)');
+    grad.addColorStop(1, 'rgba(8,10,16,0)');
+    ctx.fillStyle = grad;
+    ctx.fillRect(0, 0, 128, 128);
+    const tex = new THREE.CanvasTexture(c);
+    tex.colorSpace = THREE.SRGBColorSpace;
+    return tex;
+  } catch {
+    return null;
+  }
+}
+
+/**
+ * Computes a smooth rounded signed-distance + luminance heightfield (0..1)
+ * from an RGBA cutout image so the 3D relief puffs organically in Z space.
+ */
+function buildReliefDepthMap(img: HTMLImageElement, gridSize = 96): { heights: Float32Array; isCutout: boolean } {
+  const N = gridSize;
+  const heights = new Float32Array(N * N);
+  const c = document.createElement('canvas');
+  c.width = N;
+  c.height = N;
+  const ctx = c.getContext('2d');
+  if (!ctx) {
+    return { heights, isCutout: false };
+  }
+
+  ctx.clearRect(0, 0, N, N);
+  ctx.drawImage(img, 0, 0, N, N);
+  let pixels: Uint8ClampedArray;
+  try {
+    pixels = ctx.getImageData(0, 0, N, N).data;
+  } catch {
+    return { heights, isCutout: false };
+  }
+
+  const dist = new Float32Array(N * N);
+  const lum = new Float32Array(N * N);
+  let transparentCount = 0;
+  const INF = 1e6;
+
+  for (let y = 0; y < N; y++) {
+    for (let x = 0; x < N; x++) {
+      const i = y * N + x;
+      const p = i * 4;
+      const a = pixels[p + 3];
+      const r = pixels[p] / 255;
+      const g = pixels[p + 1] / 255;
+      const b = pixels[p + 2] / 255;
+      lum[i] = 0.299 * r + 0.587 * g + 0.114 * b;
+      const isEdge = a < 28 || x === 0 || y === 0 || x === N - 1 || y === N - 1;
+      if (a < 28) transparentCount++;
+      dist[i] = isEdge ? 0 : INF;
+    }
+  }
+
+  const isCutout = transparentCount > N * N * 0.04;
+
+  if (!isCutout) {
+    // Soft spherical dome fallback for opaque square image
+    for (let y = 0; y < N; y++) {
+      for (let x = 0; x < N; x++) {
+        const nx = (x / (N - 1)) * 2 - 1;
+        const ny = (y / (N - 1)) * 2 - 1;
+        const r2 = nx * nx + ny * ny;
+        heights[y * N + x] = Math.max(0, 1 - r2) * 0.65;
+      }
+    }
+    return { heights, isCutout: false };
+  }
+
+  // Two-pass Chamfer distance transform
+  const dDiag = 1.4142;
+  for (let y = 1; y < N - 1; y++) {
+    for (let x = 1; x < N - 1; x++) {
+      const i = y * N + x;
+      let v = dist[i];
+      if (v === 0) continue;
+      v = Math.min(v, dist[i - 1] + 1, dist[i - N] + 1, dist[i - N - 1] + dDiag, dist[i - N + 1] + dDiag);
+      dist[i] = v;
+    }
+  }
+  for (let y = N - 2; y >= 1; y--) {
+    for (let x = N - 2; x >= 1; x--) {
+      const i = y * N + x;
+      let v = dist[i];
+      if (v === 0) continue;
+      v = Math.min(v, dist[i + 1] + 1, dist[i + N] + 1, dist[i + N + 1] + dDiag, dist[i + N - 1] + dDiag);
+      dist[i] = v;
+    }
+  }
+
+  let maxD = 1;
+  for (let i = 0; i < N * N; i++) {
+    if (dist[i] < INF && dist[i] > maxD) maxD = dist[i];
+  }
+  const normScale = Math.min(maxD, N * 0.22);
+
+  for (let i = 0; i < N * N; i++) {
+    if (dist[i] <= 0 || dist[i] >= INF) {
+      heights[i] = 0;
+    } else {
+      const d = Math.min(1, dist[i] / normScale);
+      const dome = Math.pow(d, 0.56);
+      const micro = (lum[i] - 0.45) * 0.16 * d;
+      heights[i] = Math.max(0, Math.min(1, dome + micro));
+    }
+  }
+
+  // Two gentle 3x3 box-blur smoothing passes
+  const tmp = new Float32Array(N * N);
+  for (let pass = 0; pass < 2; pass++) {
+    for (let y = 1; y < N - 1; y++) {
+      for (let x = 1; x < N - 1; x++) {
+        const i = y * N + x;
+        tmp[i] =
+          (heights[i] * 4 +
+            heights[i - 1] +
+            heights[i + 1] +
+            heights[i - N] +
+            heights[i + N] +
+            heights[i - N - 1] +
+            heights[i - N + 1] +
+            heights[i + N - 1] +
+            heights[i + N + 1]) /
+          12;
+      }
+    }
+    heights.set(tmp);
+  }
+
+  return { heights, isCutout: true };
+}
+
+function displacePlaneGeometry(
+  geo: THREE.PlaneGeometry,
+  heights: Float32Array,
+  gridSize: number,
+  depthScale: number
+): void {
+  const pos = geo.getAttribute('position') as THREE.BufferAttribute;
+  const uv = geo.getAttribute('uv') as THREE.BufferAttribute;
+  for (let i = 0; i < pos.count; i++) {
+    const u = Math.min(1, Math.max(0, uv.getX(i)));
+    const v = Math.min(1, Math.max(0, uv.getY(i)));
+    const gx = Math.min(gridSize - 1, Math.round(u * (gridSize - 1)));
+    const gy = Math.min(gridSize - 1, Math.round((1 - v) * (gridSize - 1)));
+    const h = heights[gy * gridSize + gx];
+    pos.setZ(i, h * depthScale);
+  }
+  pos.needsUpdate = true;
+  geo.computeVertexNormals();
+}
+
 export const SavingsPet3DViewer: React.FC<SavingsPet3DViewerProps> = ({
   species,
   stage,
   mood,
+  viewMode = 'relief',
   bouncing = false,
   onTap,
   customModelRevision = 0,
@@ -90,6 +257,11 @@ export const SavingsPet3DViewer: React.FC<SavingsPet3DViewerProps> = ({
 
   const triggerHappyRef = useRef<(() => void) | null>(null);
   const prevBouncingRef = useRef(false);
+
+  // Interactive pointer tilt state for 'relief' mode
+  const tiltTargetRef = useRef<{ x: number; y: number }>({ x: 0, y: 0 });
+  const tiltCurrentRef = useRef<{ x: number; y: number }>({ x: 0, y: 0 });
+  const pointerActiveRef = useRef(false);
 
   const [fallback2D, setFallback2D] = useState(false);
   const [loading, setLoading] = useState(true);
@@ -125,6 +297,8 @@ export const SavingsPet3DViewer: React.FC<SavingsPet3DViewerProps> = ({
     setFallback2D(false);
     setLoading(true);
     setUsingCustom(false);
+    tiltTargetRef.current = { x: 0, y: 0 };
+    tiltCurrentRef.current = { x: 0, y: 0 };
 
     let renderer: THREE.WebGLRenderer;
     try {
@@ -142,7 +316,7 @@ export const SavingsPet3DViewer: React.FC<SavingsPet3DViewerProps> = ({
 
     renderer.outputColorSpace = THREE.SRGBColorSpace;
     renderer.toneMapping = THREE.ACESFilmicToneMapping;
-    renderer.toneMappingExposure = 0.82;
+    renderer.toneMappingExposure = viewMode === 'relief' ? 1.0 : 0.82;
     renderer.setClearColor(0x000000, 0);
     renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 2));
 
@@ -152,35 +326,28 @@ export const SavingsPet3DViewer: React.FC<SavingsPet3DViewerProps> = ({
 
     const scene = new THREE.Scene();
 
-    // AAA PBR image-based lighting (RoomEnvironment)
-    const pmrem = new THREE.PMREMGenerator(renderer);
-    const roomEnv = new RoomEnvironment();
-    const envRT = pmrem.fromScene(roomEnv, 0.04);
-    scene.environment = envRT.texture;
-    roomEnv.dispose();
-
-    const camera = new THREE.PerspectiveCamera(32, initW / initH, 0.1, 40);
-    camera.position.set(0.32, 0.36, 3.25);
-
-    const controls = new OrbitControls(camera, canvas);
-    controls.enableDamping = true;
-    controls.dampingFactor = 0.08;
-    controls.enablePan = false;
-    controls.enableZoom = true;
-    controls.minDistance = 1.9;
-    controls.maxDistance = 5.4;
-    controls.minPolarAngle = 0.3;
-    controls.maxPolarAngle = Math.PI * 0.62;
-    controls.target.set(0, 0.02, 0);
-    controls.autoRotate = true;
-    controls.autoRotateSpeed = 0.68;
-    controls.update();
-
+    // Only build RoomEnvironment IBL for 360° PBR .glb mode
+    let pmrem: THREE.PMREMGenerator | null = null;
+    let envRT: THREE.WebGLRenderTarget | null = null;
+    let controls: OrbitControls | null = null;
     let userInteracting = false;
     let resumeTimer: number | null = null;
+
+    const camera = new THREE.PerspectiveCamera(
+      viewMode === 'relief' ? 30 : 32,
+      initW / initH,
+      0.1,
+      40
+    );
+    if (viewMode === 'relief') {
+      camera.position.set(0, 0.08, 3.25);
+    } else {
+      camera.position.set(0.32, 0.36, 3.25);
+    }
+
     const handleControlStart = () => {
       userInteracting = true;
-      controls.autoRotate = false;
+      if (controls) controls.autoRotate = false;
       if (resumeTimer !== null) {
         window.clearTimeout(resumeTimer);
         resumeTimer = null;
@@ -190,33 +357,52 @@ export const SavingsPet3DViewer: React.FC<SavingsPet3DViewerProps> = ({
       userInteracting = false;
       if (resumeTimer !== null) window.clearTimeout(resumeTimer);
       resumeTimer = window.setTimeout(() => {
-        if (!disposed && !userInteracting) {
+        if (!disposed && !userInteracting && controls) {
           controls.autoRotate = true;
         }
       }, 2800);
     };
-    controls.addEventListener('start', handleControlStart);
-    controls.addEventListener('end', handleControlEnd);
 
-    // Modern Shuimo Studio Lighting paired with RoomEnvironment IBL
+    if (viewMode === 'glb') {
+      pmrem = new THREE.PMREMGenerator(renderer);
+      const roomEnv = new RoomEnvironment();
+      envRT = pmrem.fromScene(roomEnv, 0.04);
+      scene.environment = envRT.texture;
+      roomEnv.dispose();
+
+      controls = new OrbitControls(camera, canvas);
+      controls.enableDamping = true;
+      controls.dampingFactor = 0.08;
+      controls.enablePan = false;
+      controls.enableZoom = true;
+      controls.minDistance = 1.9;
+      controls.maxDistance = 5.4;
+      controls.minPolarAngle = 0.3;
+      controls.maxPolarAngle = Math.PI * 0.62;
+      controls.target.set(0, 0.02, 0);
+      controls.autoRotate = true;
+      controls.autoRotateSpeed = 0.68;
+      controls.update();
+      controls.addEventListener('start', handleControlStart);
+      controls.addEventListener('end', handleControlEnd);
+    }
+
+    // Modern Shuimo Studio Lighting
     const hemiLight = new THREE.HemisphereLight(0xfdfaf3, 0x3b4859, 0.88);
     scene.add(hemiLight);
-
     const keyLight = new THREE.DirectionalLight(0xfff4e0, 1.55);
     keyLight.position.set(3.2, 4.6, 4.2);
     scene.add(keyLight);
-
     const rimLight = new THREE.DirectionalLight(isFox ? 0xffb7c9 : 0x7ad6f5, isFox ? 1.15 : 1.25);
     rimLight.position.set(-3.2, 2.4, -3.5);
     scene.add(rimLight);
-
     const backGoldFill = new THREE.DirectionalLight(0xfde68a, 0.48);
     backGoldFill.position.set(2.5, 0.9, -2.6);
     scene.add(backGoldFill);
 
-    // Subtle translucent floating lotus/jade ring beneath the pet
+    // Floating translucent lotus/jade pedestal ring & soft drop shadow
     const ringGroup = new THREE.Group();
-    const ringGeo = new THREE.TorusGeometry(0.76, 0.014, 10, 64);
+    const ringGeo = new THREE.TorusGeometry(0.76, 0.015, 10, 64);
     const ringMat = new THREE.MeshBasicMaterial({
       color: isFox ? 0xf6b3c2 : 0x86d5e8,
       transparent: true,
@@ -227,21 +413,36 @@ export const SavingsPet3DViewer: React.FC<SavingsPet3DViewerProps> = ({
     ringMesh.rotation.x = Math.PI / 2;
     ringGroup.add(ringMesh);
 
-    const outerRingGeo = new THREE.TorusGeometry(0.94, 0.008, 8, 64);
+    const outerRingGeo = new THREE.TorusGeometry(0.95, 0.009, 8, 64);
     const outerRingMat = new THREE.MeshBasicMaterial({
       color: 0xd4a853,
       transparent: true,
-      opacity: 0.36,
+      opacity: 0.38,
       depthWrite: false,
     });
     const outerRingMesh = new THREE.Mesh(outerRingGeo, outerRingMat);
     outerRingMesh.rotation.x = Math.PI / 2;
     ringGroup.add(outerRingMesh);
+
+    const shadowTex = createSoftShadowTexture();
+    const shadowGeo = new THREE.PlaneGeometry(1.5, 1.5);
+    const shadowMat = new THREE.MeshBasicMaterial({
+      map: shadowTex || undefined,
+      color: 0x090b10,
+      transparent: true,
+      opacity: 0.45,
+      depthWrite: false,
+    });
+    const shadowMesh = new THREE.Mesh(shadowGeo, shadowMat);
+    shadowMesh.rotation.x = -Math.PI / 2;
+    shadowMesh.position.y = -0.02;
+    ringGroup.add(shadowMesh);
+
     ringGroup.position.set(0, -0.78, 0);
     scene.add(ringGroup);
 
-    // 3D orbiting spirit motes (sakura/gold for Cửu Vĩ, azure-jade/gold for Bạch Long)
-    const moteCount = 26;
+    // 28 orbiting 3D glowing spirit motes (sakura/gold for Cửu Vĩ, azure-jade/gold for Bạch Long)
+    const moteCount = 28;
     const motePositions = new Float32Array(moteCount * 3);
     const moteColors = new Float32Array(moteCount * 3);
     const moteAngles = new Float32Array(moteCount);
@@ -254,8 +455,8 @@ export const SavingsPet3DViewer: React.FC<SavingsPet3DViewerProps> = ({
 
     for (let i = 0; i < moteCount; i++) {
       const a = (i / moteCount) * Math.PI * 2 + (i % 3) * 0.23;
-      const r = 0.85 + (i % 5) * 0.14;
-      const h = -0.58 + (i % 7) * 0.22;
+      const r = 0.82 + (i % 5) * 0.14;
+      const h = -0.58 + (i % 7) * 0.21;
       moteAngles[i] = a;
       moteRadii[i] = r;
       moteHeights[i] = h;
@@ -274,22 +475,26 @@ export const SavingsPet3DViewer: React.FC<SavingsPet3DViewerProps> = ({
     moteGeo.setAttribute('color', new THREE.BufferAttribute(moteColors, 3));
     const moteTex = createSoftGlowSpriteTexture();
     const moteMat = new THREE.PointsMaterial({
-      size: 0.085,
+      size: 0.088,
       map: moteTex || undefined,
       vertexColors: true,
       transparent: true,
-      opacity: 0.85,
+      opacity: 0.88,
       depthWrite: false,
       blending: THREE.AdditiveBlending,
     });
     const motePoints = new THREE.Points(moteGeo, moteMat);
     scene.add(motePoints);
 
-    // Pivot holds the loaded GLTF scene for procedural living motion & tap impulse
+    // Pivot holds either the sculpted 3D relief OR the loaded 360° GLTF scene
     const pivot = new THREE.Group();
     scene.add(pivot);
 
-    let loadedScene: THREE.Object3D | null = null;
+    let loadedObject: THREE.Object3D | null = null;
+    let reliefFrontMat: THREE.MeshBasicMaterial | null = null;
+    let reliefBackMat: THREE.MeshBasicMaterial | null = null;
+    let reliefTex: THREE.Texture | null = null;
+    let sheenMesh: THREE.Mesh | null = null;
     let mixer: THREE.AnimationMixer | null = null;
     let idleAction: THREE.AnimationAction | null = null;
     let happyAction: THREE.AnimationAction | null = null;
@@ -303,178 +508,260 @@ export const SavingsPet3DViewer: React.FC<SavingsPet3DViewerProps> = ({
         happyAction.setLoop(THREE.LoopOnce, 1);
         happyAction.clampWhenFinished = false;
         happyAction.fadeIn(0.12).play();
-        if (idleAction) {
-          idleAction.fadeOut(0.12);
-        }
+        if (idleAction) idleAction.fadeOut(0.12);
       } else {
         proceduralHopElapsed = 0;
       }
     };
     triggerHappyRef.current = handleTriggerHappy;
 
-    const attachGltf = (gltf: GLTF, isCustom: boolean) => {
-      if (disposed) {
-        disposeObject3D(gltf.scene);
-        return;
-      }
+    if (viewMode === 'relief') {
+      // Load crisp transparent RGBA cutout (falling back to 2D portrait if missing)
+      const loadRelief = (url: string, allowFallback: boolean) => {
+        const img = new Image();
+        img.crossOrigin = 'anonymous';
+        img.onload = () => {
+          if (disposed) return;
+          const tex = new THREE.Texture(img);
+          tex.colorSpace = THREE.SRGBColorSpace;
+          tex.generateMipmaps = true;
+          tex.minFilter = THREE.LinearMipmapLinearFilter;
+          tex.magFilter = THREE.LinearFilter;
+          tex.needsUpdate = true;
+          reliefTex = tex;
 
-      if (loadedScene) {
-        pivot.remove(loadedScene);
-        disposeObject3D(loadedScene);
-        loadedScene = null;
-      }
-      if (mixer) {
-        if (mixerFinishedHandler) {
-          mixer.removeEventListener('finished', mixerFinishedHandler);
-          mixerFinishedHandler = null;
-        }
-        mixer.stopAllAction();
-        mixer = null;
-      }
+          const gridSize = 96;
+          const { heights, isCutout } = buildReliefDepthMap(img, gridSize);
+          const aspect = img.width > 0 && img.height > 0 ? img.width / img.height : 1;
+          const h = 1.48;
+          const w = h * aspect;
 
-      const modelRoot = gltf.scene;
+          const reliefGroup = new THREE.Group();
 
-      // Ensure smooth normals & rich Shuimo PBR material for vertex-colored AI .glb models (e.g. InstantMesh)
-      modelRoot.traverse(obj => {
-        if (!(obj instanceof THREE.Mesh)) return;
-        const geo = obj.geometry;
-        if (!geo) return;
+          // Front sculpted relief mesh — true-to-2D vivid SRGB color
+          const frontGeo = new THREE.PlaneGeometry(w, h, 48, 48);
+          displacePlaneGeometry(frontGeo, heights, gridSize, isCutout ? 0.28 : 0.16);
+          const frontMat = new THREE.MeshBasicMaterial({
+            map: tex,
+            transparent: isCutout,
+            alphaTest: isCutout ? 0.08 : 0,
+            side: THREE.FrontSide,
+          });
+          reliefFrontMat = frontMat;
+          const frontMesh = new THREE.Mesh(frontGeo, frontMat);
+          frontMesh.position.z = 0.02;
+          reliefGroup.add(frontMesh);
 
-        if (!geo.attributes.normal) {
-          geo.computeVertexNormals();
-        }
+          // Mirrored back-shell so tilting ±26° reads solid & sculpted
+          const backGeo = new THREE.PlaneGeometry(w, h, 36, 36);
+          displacePlaneGeometry(backGeo, heights, gridSize, isCutout ? 0.18 : 0.1);
+          const backMat = new THREE.MeshBasicMaterial({
+            map: tex,
+            color: new THREE.Color('#c8cdd6'),
+            transparent: isCutout,
+            alphaTest: isCutout ? 0.08 : 0,
+            side: THREE.BackSide,
+          });
+          reliefBackMat = backMat;
+          const backMesh = new THREE.Mesh(backGeo, backMat);
+          backMesh.position.z = 0.0;
+          backMesh.scale.z = -1;
+          reliefGroup.add(backMesh);
 
-        const hasColor = Boolean(geo.attributes.color);
-        if (hasColor) {
-          const origMats = Array.isArray(obj.material) ? obj.material : [obj.material];
-          const hasTexture = origMats.some(m => Boolean((m as THREE.MeshStandardMaterial | undefined)?.map));
-          if (!hasTexture) {
-            // Deepen raw sRGB-packed vertex colors (e.g. InstantMesh COLOR_0) so pink/gold/azure pop vividly
-            const colAttr = geo.attributes.color;
-            for (let i = 0; i < colAttr.count; i++) {
-              const r = Math.min(1, Math.max(0, colAttr.getX(i)));
-              const g = Math.min(1, Math.max(0, colAttr.getY(i)));
-              const b = Math.min(1, Math.max(0, colAttr.getZ(i)));
-              colAttr.setXYZ(i, Math.pow(r, 1.35), Math.pow(g, 1.35), Math.pow(b, 1.35));
-            }
-            colAttr.needsUpdate = true;
-            for (const oldM of origMats) {
-              oldM?.dispose();
-            }
-            obj.material = new THREE.MeshStandardMaterial({
-              color: 0xffffff,
-              vertexColors: true,
-              roughness: 0.68,
-              metalness: 0.02,
-              envMapIntensity: 0.36,
-              side: THREE.DoubleSide,
+          // Subtle diagonal silk sheen sweeping smoothly across the relief
+          const sheenCanvas = document.createElement('canvas');
+          sheenCanvas.width = 64;
+          sheenCanvas.height = 64;
+          const sctx = sheenCanvas.getContext('2d');
+          if (sctx) {
+            const sg = sctx.createLinearGradient(0, 0, 64, 0);
+            sg.addColorStop(0, 'rgba(255,250,235,0)');
+            sg.addColorStop(0.5, 'rgba(255,248,225,0.22)');
+            sg.addColorStop(1, 'rgba(255,250,235,0)');
+            sctx.fillStyle = sg;
+            sctx.fillRect(0, 0, 64, 64);
+            const stex = new THREE.CanvasTexture(sheenCanvas);
+            const sgeo = new THREE.PlaneGeometry(0.46, h * 0.92);
+            const smat = new THREE.MeshBasicMaterial({
+              map: stex,
+              transparent: true,
+              opacity: 0.45,
+              depthWrite: false,
+              blending: THREE.AdditiveBlending,
             });
-          } else {
-            for (const m of origMats) {
-              if (m instanceof THREE.MeshStandardMaterial) {
-                m.vertexColors = true;
-                m.envMapIntensity = 0.95;
-                m.needsUpdate = true;
-              }
-            }
+            sheenMesh = new THREE.Mesh(sgeo, smat);
+            sheenMesh.position.set(-0.9, 0, 0.34);
+            sheenMesh.rotation.z = -0.32;
+            reliefGroup.add(sheenMesh);
           }
-        }
-      });
 
-      // Auto-fit Box3 to fill ~76% of stage height, centered with slight heroic tilt
-      const box = new THREE.Box3().setFromObject(modelRoot);
-      if (!box.isEmpty()) {
-        const size = new THREE.Vector3();
-        const center = new THREE.Vector3();
-        box.getSize(size);
-        box.getCenter(center);
-        const maxDim = Math.max(size.x, size.y, size.z, 0.001);
-        const fitScale = 1.62 / maxDim;
-        modelRoot.scale.setScalar(fitScale);
-        modelRoot.position.set(
-          -center.x * fitScale,
-          -center.y * fitScale + 0.02,
-          -center.z * fitScale
-        );
-        modelRoot.rotation.y = -0.14;
-      }
-
-      pivot.add(modelRoot);
-      loadedScene = modelRoot;
-
-      if (gltf.animations && gltf.animations.length > 0) {
-        const nextMixer = new THREE.AnimationMixer(modelRoot);
-        mixer = nextMixer;
-
-        const idleClip =
-          THREE.AnimationClip.findByName(gltf.animations, 'Idle') || gltf.animations[0];
-        const happyClip = THREE.AnimationClip.findByName(gltf.animations, 'Happy');
-
-        if (idleClip) {
-          idleAction = nextMixer.clipAction(idleClip);
-          idleAction.setLoop(THREE.LoopRepeat, Infinity);
-          idleAction.play();
-        }
-        if (happyClip) {
-          happyAction = nextMixer.clipAction(happyClip);
-          happyAction.setLoop(THREE.LoopOnce, 1);
-          happyAction.clampWhenFinished = false;
-        }
-
-        mixerFinishedHandler = e => {
-          if (e.action === happyAction && idleAction) {
-            happyAction.fadeOut(0.18);
-            idleAction.reset().fadeIn(0.18).play();
-          }
+          reliefGroup.position.set(0, 0.04, 0);
+          pivot.add(reliefGroup);
+          loadedObject = reliefGroup;
+          setLoading(false);
         };
-        nextMixer.addEventListener('finished', mixerFinishedHandler);
-      } else {
-        idleAction = null;
-        happyAction = null;
-      }
-
-      setUsingCustom(isCustom);
-      setLoading(false);
-    };
-
-    const loader = new GLTFLoader();
-
-    const loadBuiltIn = () => {
-      loader.load(
-        stageDef.modelSrc,
-        gltf => attachGltf(gltf, false),
-        undefined,
-        () => {
-          if (!disposed) {
+        img.onerror = () => {
+          if (disposed) return;
+          if (allowFallback) {
+            loadRelief(stageDef.imageSrc, false);
+          } else {
             setLoading(false);
             setFallback2D(true);
           }
-        }
-      );
-    };
-
-    void (async () => {
-      try {
-        const custom = await getCustomPetModel(species, stageDef.id);
-        if (disposed) return;
-        if (custom && custom.data) {
-          loader.parse(
-            custom.data.slice(0),
-            '',
-            gltf => attachGltf(gltf, true),
-            () => {
-              if (!disposed) loadBuiltIn();
-            }
-          );
+        };
+        img.src = url;
+      };
+      loadRelief(stageDef.cutoutSrc, true);
+    } else {
+      // Full 360° AI / Custom .glb mode
+      const attachGltf = (gltf: GLTF, isCustom: boolean) => {
+        if (disposed) {
+          disposeObject3D(gltf.scene);
           return;
         }
-      } catch {
-        // Fall through to built-in model
-      }
-      if (!disposed) {
-        loadBuiltIn();
-      }
-    })();
+        if (loadedObject) {
+          pivot.remove(loadedObject);
+          disposeObject3D(loadedObject);
+          loadedObject = null;
+        }
+        if (mixer) {
+          if (mixerFinishedHandler) {
+            mixer.removeEventListener('finished', mixerFinishedHandler);
+            mixerFinishedHandler = null;
+          }
+          mixer.stopAllAction();
+          mixer = null;
+        }
+
+        const modelRoot = gltf.scene;
+        modelRoot.traverse(obj => {
+          if (!(obj instanceof THREE.Mesh)) return;
+          const geo = obj.geometry;
+          if (!geo) return;
+          if (!geo.attributes.normal) {
+            geo.computeVertexNormals();
+          }
+          if (geo.attributes.color) {
+            const origMats = Array.isArray(obj.material) ? obj.material : [obj.material];
+            const hasTexture = origMats.some(m => Boolean((m as THREE.MeshStandardMaterial | undefined)?.map));
+            if (!hasTexture) {
+              const colAttr = geo.attributes.color;
+              for (let i = 0; i < colAttr.count; i++) {
+                const r = Math.min(1, Math.max(0, colAttr.getX(i)));
+                const g = Math.min(1, Math.max(0, colAttr.getY(i)));
+                const b = Math.min(1, Math.max(0, colAttr.getZ(i)));
+                colAttr.setXYZ(i, Math.pow(r, 1.35), Math.pow(g, 1.35), Math.pow(b, 1.35));
+              }
+              colAttr.needsUpdate = true;
+              for (const oldM of origMats) oldM?.dispose();
+              obj.material = new THREE.MeshStandardMaterial({
+                color: 0xffffff,
+                vertexColors: true,
+                roughness: 0.68,
+                metalness: 0.02,
+                envMapIntensity: 0.36,
+                side: THREE.DoubleSide,
+              });
+            } else {
+              for (const m of origMats) {
+                if (m instanceof THREE.MeshStandardMaterial) {
+                  m.vertexColors = true;
+                  m.envMapIntensity = 0.95;
+                  m.needsUpdate = true;
+                }
+              }
+            }
+          }
+        });
+
+        const box = new THREE.Box3().setFromObject(modelRoot);
+        if (!box.isEmpty()) {
+          const size = new THREE.Vector3();
+          const center = new THREE.Vector3();
+          box.getSize(size);
+          box.getCenter(center);
+          const maxDim = Math.max(size.x, size.y, size.z, 0.001);
+          const fitScale = 1.62 / maxDim;
+          modelRoot.scale.setScalar(fitScale);
+          modelRoot.position.set(
+            -center.x * fitScale,
+            -center.y * fitScale + 0.02,
+            -center.z * fitScale
+          );
+          modelRoot.rotation.y = -0.14;
+        }
+
+        pivot.add(modelRoot);
+        loadedObject = modelRoot;
+
+        if (gltf.animations && gltf.animations.length > 0) {
+          const nextMixer = new THREE.AnimationMixer(modelRoot);
+          mixer = nextMixer;
+          const idleClip =
+            THREE.AnimationClip.findByName(gltf.animations, 'Idle') || gltf.animations[0];
+          const happyClip = THREE.AnimationClip.findByName(gltf.animations, 'Happy');
+          if (idleClip) {
+            idleAction = nextMixer.clipAction(idleClip);
+            idleAction.setLoop(THREE.LoopRepeat, Infinity);
+            idleAction.play();
+          }
+          if (happyClip) {
+            happyAction = nextMixer.clipAction(happyClip);
+            happyAction.setLoop(THREE.LoopOnce, 1);
+            happyAction.clampWhenFinished = false;
+          }
+          mixerFinishedHandler = e => {
+            if (e.action === happyAction && idleAction) {
+              happyAction.fadeOut(0.18);
+              idleAction.reset().fadeIn(0.18).play();
+            }
+          };
+          nextMixer.addEventListener('finished', mixerFinishedHandler);
+        } else {
+          idleAction = null;
+          happyAction = null;
+        }
+
+        setUsingCustom(isCustom);
+        setLoading(false);
+      };
+
+      const loader = new GLTFLoader();
+      const loadBuiltIn = () => {
+        loader.load(
+          stageDef.modelSrc,
+          gltf => attachGltf(gltf, false),
+          undefined,
+          () => {
+            if (!disposed) {
+              setLoading(false);
+              setFallback2D(true);
+            }
+          }
+        );
+      };
+
+      void (async () => {
+        try {
+          const custom = await getCustomPetModel(species, stageDef.id);
+          if (disposed) return;
+          if (custom && custom.data) {
+            loader.parse(
+              custom.data.slice(0),
+              '',
+              gltf => attachGltf(gltf, true),
+              () => {
+                if (!disposed) loadBuiltIn();
+              }
+            );
+            return;
+          }
+        } catch {
+          // Fall through to built-in model
+        }
+        if (!disposed) loadBuiltIn();
+      })();
+    }
 
     const resizeObserver = new ResizeObserver(entries => {
       if (disposed) return;
@@ -517,44 +804,54 @@ export const SavingsPet3DViewer: React.FC<SavingsPet3DViewerProps> = ({
 
       if (curMood === 'starving') {
         timeScale = 0.72;
-        renderer.toneMappingExposure = 0.68;
+        if (viewMode === 'glb') renderer.toneMappingExposure = 0.68;
+        if (reliefFrontMat) reliefFrontMat.color.setHex(0xb8bec9);
+        if (reliefBackMat) reliefBackMat.color.setHex(0x888f9b);
         rimLight.color.setHex(0x94a3b8);
         rimLight.intensity = 0.85;
         keyLight.intensity = 1.2;
-        controls.autoRotateSpeed = 0.3;
+        if (controls) controls.autoRotateSpeed = 0.3;
         pivot.position.x = Math.sin(totalTime * 28) * 0.018;
       } else if (curMood === 'hungry') {
         timeScale = 0.88;
-        renderer.toneMappingExposure = 0.78;
+        if (viewMode === 'glb') renderer.toneMappingExposure = 0.78;
+        if (reliefFrontMat) reliefFrontMat.color.setHex(0xf0ece6);
+        if (reliefBackMat) reliefBackMat.color.setHex(0xb8bcc6);
         rimLight.color.setHex(isFox ? 0xf2a6b7 : 0x7ab8d9);
         rimLight.intensity = 1.0;
         keyLight.intensity = 1.4;
-        controls.autoRotateSpeed = 0.5;
+        if (controls) controls.autoRotateSpeed = 0.5;
         pivot.position.x = 0;
       } else if (curMood === 'sleeping') {
         timeScale = 0.45;
-        renderer.toneMappingExposure = 0.64;
+        if (viewMode === 'glb') renderer.toneMappingExposure = 0.64;
+        if (reliefFrontMat) reliefFrontMat.color.setHex(0xa8b0c9);
+        if (reliefBackMat) reliefBackMat.color.setHex(0x7c849d);
         rimLight.color.setHex(0xa5b4fc);
         rimLight.intensity = 1.05;
         keyLight.intensity = 1.0;
-        controls.autoRotateSpeed = 0.24;
+        if (controls) controls.autoRotateSpeed = 0.24;
         pivot.position.x = 0;
       } else if (curMood === 'ecstatic') {
         timeScale = 1.28;
-        const pulse = Math.sin(totalTime * 3.8) * 0.1;
-        renderer.toneMappingExposure = 0.96 + pulse * 0.35;
+        const pulse = Math.sin(totalTime * 3.8) * 0.08;
+        if (viewMode === 'glb') renderer.toneMappingExposure = 0.96 + pulse * 0.35;
+        if (reliefFrontMat) reliefFrontMat.color.setHex(0xfffaf0);
+        if (reliefBackMat) reliefBackMat.color.setHex(0xd6d2c8);
         rimLight.color.setHex(0xfde68a);
         rimLight.intensity = 1.45 + pulse;
         keyLight.intensity = 1.75;
-        controls.autoRotateSpeed = 1.15;
+        if (controls) controls.autoRotateSpeed = 1.15;
         pivot.position.x = 0;
       } else {
         timeScale = 1.0;
-        renderer.toneMappingExposure = 0.82;
+        if (viewMode === 'glb') renderer.toneMappingExposure = 0.82;
+        if (reliefFrontMat) reliefFrontMat.color.setHex(0xffffff);
+        if (reliefBackMat) reliefBackMat.color.setHex(0xc8cdd6);
         rimLight.color.setHex(isFox ? 0xffb7c9 : 0x7ad6f5);
         rimLight.intensity = isFox ? 1.15 : 1.25;
         keyLight.intensity = 1.55;
-        controls.autoRotateSpeed = 0.68;
+        if (controls) controls.autoRotateSpeed = 0.68;
         pivot.position.x = 0;
       }
 
@@ -571,36 +868,70 @@ export const SavingsPet3DViewer: React.FC<SavingsPet3DViewerProps> = ({
         );
       }
       posAttr.needsUpdate = true;
-      ringGroup.rotation.z = totalTime * 0.0;
       outerRingMesh.rotation.z = totalTime * 0.22 * timeScale;
       ringMat.opacity = curMood === 'ecstatic' ? 0.68 : curMood === 'starving' ? 0.22 : 0.44;
+      shadowMesh.scale.setScalar(1 - pivot.position.y * 0.65);
 
-      // Living procedural motion for AI .glb models without embedded clips + tap impulse
+      // Smooth silk sheen sweep across relief mode
+      if (sheenMesh) {
+        const sweepCycle = (totalTime * 0.28 * timeScale) % 2.4;
+        const x = sweepCycle < 1.2 ? -1.1 + sweepCycle * 1.85 : 2.5;
+        sheenMesh.position.x = x;
+        const smat = sheenMesh.material as THREE.MeshBasicMaterial;
+        smat.opacity = curMood === 'ecstatic' ? 0.58 : curMood === 'sleeping' ? 0.14 : 0.34;
+      }
+
+      // Interactive spring-damped tilt for 'relief' mode
+      if (viewMode === 'relief') {
+        const autoYaw = pointerActiveRef.current ? 0 : Math.sin(totalTime * 0.85 * timeScale) * 0.14;
+        const autoPitch = pointerActiveRef.current ? 0 : Math.cos(totalTime * 0.65 * timeScale) * 0.04;
+        const tx = tiltTargetRef.current.x + autoPitch;
+        const ty = tiltTargetRef.current.y + autoYaw;
+        const damp = Math.min(1, delta * 7.5);
+        tiltCurrentRef.current.x += (tx - tiltCurrentRef.current.x) * damp;
+        tiltCurrentRef.current.y += (ty - tiltCurrentRef.current.y) * damp;
+        if (!pointerActiveRef.current) {
+          tiltTargetRef.current.x *= Math.max(0, 1 - delta * 3.8);
+          tiltTargetRef.current.y *= Math.max(0, 1 - delta * 3.8);
+        }
+      }
+
+      // Living motion & tap/feed hop impulse
       if (proceduralHopElapsed >= 0) {
         proceduralHopElapsed += delta;
-        const u = proceduralHopElapsed / 0.72;
+        const u = proceduralHopElapsed / 0.68;
         if (u >= 1) {
           proceduralHopElapsed = -1;
           pivot.position.y = 0;
-          pivot.rotation.y = 0;
+          pivot.rotation.set(0, 0, 0);
           pivot.scale.set(1, 1, 1);
         } else {
           const hop = Math.sin(u * Math.PI);
-          const s = Math.sin(u * Math.PI * 2) * 0.08;
-          pivot.position.y = hop * 0.28;
-          pivot.rotation.y = u * Math.PI * 2;
-          pivot.scale.set(1 - s * 0.5, 1 + s, 1 - s * 0.5);
+          const s = Math.sin(u * Math.PI * 2) * 0.085;
+          pivot.position.y = hop * 0.26;
+          if (viewMode === 'relief') {
+            pivot.rotation.x = tiltCurrentRef.current.x - hop * 0.08;
+            pivot.rotation.y = tiltCurrentRef.current.y + Math.sin(u * Math.PI * 2) * 0.42;
+          } else {
+            pivot.rotation.y = u * Math.PI * 2;
+          }
+          pivot.scale.set(1 - s * 0.45, 1 + s, 1 - s * 0.45);
         }
-      } else if (!mixer && loadedScene) {
-        const floatY = Math.sin(totalTime * 2.1 * timeScale) * 0.045;
+      } else if (!mixer && loadedObject) {
+        const floatY = Math.sin(totalTime * 2.1 * timeScale) * 0.042;
         const breath = Math.sin(totalTime * 2.4 * timeScale) * 0.016;
         pivot.position.y = floatY;
-        pivot.rotation.y = Math.sin(totalTime * 0.95 * timeScale) * 0.1;
+        if (viewMode === 'relief') {
+          pivot.rotation.x = tiltCurrentRef.current.x;
+          pivot.rotation.y = tiltCurrentRef.current.y;
+        } else {
+          pivot.rotation.y = Math.sin(totalTime * 0.95 * timeScale) * 0.1;
+        }
         pivot.scale.set(1 - breath * 0.35, 1 + breath, 1 - breath * 0.35);
       }
 
       mixer?.update(delta * timeScale);
-      controls.update();
+      controls?.update();
       renderer.render(scene, camera);
 
       rafId = window.requestAnimationFrame(animate);
@@ -631,49 +962,66 @@ export const SavingsPet3DViewer: React.FC<SavingsPet3DViewerProps> = ({
     return () => {
       disposed = true;
       triggerHappyRef.current = null;
-      if (resumeTimer !== null) {
-        window.clearTimeout(resumeTimer);
-      }
-      if (rafId !== null) {
-        window.cancelAnimationFrame(rafId);
-      }
+      if (resumeTimer !== null) window.clearTimeout(resumeTimer);
+      if (rafId !== null) window.cancelAnimationFrame(rafId);
       document.removeEventListener('visibilitychange', handleVisibility);
       canvas.removeEventListener('webglcontextlost', handleContextLost, false);
-      controls.removeEventListener('start', handleControlStart);
-      controls.removeEventListener('end', handleControlEnd);
+      if (controls) {
+        controls.removeEventListener('start', handleControlStart);
+        controls.removeEventListener('end', handleControlEnd);
+        controls.dispose();
+      }
       resizeObserver.disconnect();
       if (mixer) {
-        if (mixerFinishedHandler) {
-          mixer.removeEventListener('finished', mixerFinishedHandler);
-        }
+        if (mixerFinishedHandler) mixer.removeEventListener('finished', mixerFinishedHandler);
         mixer.stopAllAction();
       }
-      if (loadedScene) {
-        disposeObject3D(loadedScene);
-      }
+      if (loadedObject) disposeObject3D(loadedObject);
+      reliefTex?.dispose();
       disposeObject3D(ringGroup);
       disposeObject3D(motePoints);
+      shadowTex?.dispose();
       moteTex?.dispose();
-      envRT.dispose();
-      pmrem.dispose();
-      controls.dispose();
+      envRT?.dispose();
+      pmrem?.dispose();
       renderer.dispose();
     };
-  }, [species, stageDef.id, stageDef.modelSrc, isFox, customModelRevision]);
+  }, [species, stageDef.id, stageDef.cutoutSrc, stageDef.imageSrc, stageDef.modelSrc, isFox, viewMode, customModelRevision]);
 
   const pointerDownRef = useRef<{ x: number; y: number; t: number } | null>(null);
   const handlePointerDown = (e: React.PointerEvent<HTMLCanvasElement>) => {
     pointerDownRef.current = { x: e.clientX, y: e.clientY, t: Date.now() };
+    if (viewMode === 'relief') {
+      pointerActiveRef.current = true;
+    }
+  };
+  const handlePointerMove = (e: React.PointerEvent<HTMLCanvasElement>) => {
+    if (viewMode !== 'relief' || !containerRef.current) return;
+    if (e.buttons === 0 && e.pointerType !== 'mouse') return;
+    const rect = containerRef.current.getBoundingClientRect();
+    const nx = ((e.clientX - rect.left) / Math.max(1, rect.width)) * 2 - 1;
+    const ny = ((e.clientY - rect.top) / Math.max(1, rect.height)) * 2 - 1;
+    const maxYaw = (26 * Math.PI) / 180;
+    const maxPitch = (16 * Math.PI) / 180;
+    tiltTargetRef.current = {
+      x: Math.max(-maxPitch, Math.min(maxPitch, ny * maxPitch)),
+      y: Math.max(-maxYaw, Math.min(maxYaw, nx * maxYaw)),
+    };
+    pointerActiveRef.current = true;
   };
   const handlePointerUp = (e: React.PointerEvent<HTMLCanvasElement>) => {
+    pointerActiveRef.current = false;
     const start = pointerDownRef.current;
     pointerDownRef.current = null;
     if (!start) return;
     const dist = Math.hypot(e.clientX - start.x, e.clientY - start.y);
     const dt = Date.now() - start.t;
-    if (dist < 8 && dt < 420) {
+    if (dist < 10 && dt < 420) {
       onTapRef.current?.();
     }
+  };
+  const handlePointerLeave = () => {
+    pointerActiveRef.current = false;
   };
 
   if (fallback2D) {
@@ -702,13 +1050,16 @@ export const SavingsPet3DViewer: React.FC<SavingsPet3DViewerProps> = ({
       ref={containerRef}
       className={`sm-pet-3d-wrap ${className}`}
       role="img"
-      aria-label={`Mô hình 3D ${isFox ? 'Cửu Vĩ' : 'Bạch Long'} ${stageDef.title}`}
+      aria-label={`Mô hình ${viewMode === 'glb' ? '360°' : '3D'} ${isFox ? 'Cửu Vĩ' : 'Bạch Long'} ${stageDef.title}`}
     >
       <canvas
         ref={canvasRef}
         className="sm-pet-3d-canvas"
         onPointerDown={handlePointerDown}
+        onPointerMove={handlePointerMove}
         onPointerUp={handlePointerUp}
+        onPointerCancel={handlePointerLeave}
+        onPointerLeave={handlePointerLeave}
       />
 
       {loading && (
@@ -722,7 +1073,7 @@ export const SavingsPet3DViewer: React.FC<SavingsPet3DViewerProps> = ({
         </div>
       )}
 
-      {usingCustom && !loading && (
+      {usingCustom && viewMode === 'glb' && !loading && (
         <span
           className="absolute top-2 left-2 z-10 px-2 py-0.5 rounded-full text-[9.5px] font-extrabold pointer-events-none"
           style={{
@@ -731,7 +1082,7 @@ export const SavingsPet3DViewer: React.FC<SavingsPet3DViewerProps> = ({
             border: '1px solid rgba(255,255,255,0.35)',
           }}
         >
-          3D tùy chỉnh
+          360° tùy chỉnh
         </span>
       )}
 
