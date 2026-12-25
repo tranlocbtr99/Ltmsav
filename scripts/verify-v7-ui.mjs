@@ -336,7 +336,10 @@ try {
 
   // 8. Theme Studio switching + "Có gì mới" Changelog Modal
   await page.locator('header').getByRole('button', { name: 'Hồ sơ và Cài đặt' }).click();
-  await page.getByText('Kho giao diện (Theme Studio)').waitFor();
+  const themeHeading = page.getByText('Kho giao diện (Theme Studio)');
+  await themeHeading.waitFor();
+  await themeHeading.scrollIntoViewIfNeeded();
+  await page.waitForTimeout(250);
   await page.screenshot({ animations: 'disabled', path: 'ui-proof/v1006_profile-shuimo.png' });
   await page.getByRole('button', { name: /Có gì mới/ }).click();
   await page.getByText('Có gì mới trên LTMsav').waitFor();

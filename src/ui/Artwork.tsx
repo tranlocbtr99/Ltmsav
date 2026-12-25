@@ -150,7 +150,7 @@ export const EditorialHeroCard: React.FC<{ children: React.ReactNode; className?
     />
     <div className="fg-grand-hero-scrim" aria-hidden="true" />
     <div className="fg-grand-hero-sheen" aria-hidden="true" />
-    <span className="sm-seal sm-seal-gold absolute top-3.5 right-3.5 opacity-80 pointer-events-none z-10" aria-hidden="true">財</span>
+    <span className="sm-seal-mark absolute top-[52px] right-4 opacity-[0.16] text-[#d4a853]" aria-hidden="true">財</span>
     <div className="relative z-10">{children}</div>
   </div>
 );

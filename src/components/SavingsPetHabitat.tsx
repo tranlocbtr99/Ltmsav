@@ -414,7 +414,14 @@ export const SavingsPetHabitat: React.FC<SavingsPetHabitatProps> = ({
         <div className="relative z-10 flex items-center justify-between gap-2 text-[11.5px] font-bold">
           <div className="min-w-0">
             <p className="text-[#f7f3ea] truncate drop-shadow">
-              {pet.name} · <span className="text-[#e7c97a]">{isFox ? 'Cửu Vĩ' : 'Bạch Long'}</span>
+              {pet.name} ·{' '}
+              <span className="text-[#e7c97a]">
+                {pet.name.trim().toLowerCase() === (isFox ? 'cửu vĩ' : 'bạch long')
+                  ? displayedStage.title
+                  : isFox
+                    ? 'Cửu Vĩ'
+                    : 'Bạch Long'}
+              </span>
             </p>
             <p className="text-[10.5px] text-[#f2ede2]/80 font-medium truncate">
               {displayedStage.tagline}

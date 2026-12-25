@@ -1063,47 +1063,51 @@ function buildFoxStage(level) {
 
   const tailsGroup = new THREE.Group();
   tailsGroup.name = 'FoxTails';
-  tailsGroup.position.set(0, 0.16, -0.16);
+  tailsGroup.position.set(0, 0.14, -0.17);
   foxGroup.add(tailsGroup);
 
-  const maxSpread = tailCount === 1 ? 0 : Math.min(1.42, 0.42 + (tailCount - 1) * 0.165);
-  const tailLenScale = 0.72 + level * 0.085;
+  const maxSpread = tailCount === 1 ? 0.68 : Math.min(1.5, 0.72 + (tailCount - 2) * 0.14);
+  const tailLenScale = 0.76 + level * 0.085;
 
   for (let i = 0; i < tailCount; i++) {
-    const frac = tailCount === 1 ? 0 : (i / (tailCount - 1)) * 2 - 1; // -1 .. +1
+    const frac = tailCount === 1 ? 1 : (i / (tailCount - 1)) * 2 - 1; // -1 .. +1 (Lv.1 peeks gracefully to side)
     const absF = Math.abs(frac);
     const fanAngle = frac * maxSpread;
-    const len = tailLenScale * (1.0 - absF * 0.16) * (level === 8 ? 1.12 : 1.0);
-    const archBack = -0.34 - (1 - absF) * 0.24 - (i % 2) * 0.06;
-    const rise = 0.62 + (1 - absF) * 0.46;
+    const len = tailLenScale * (1.0 - absF * 0.12) * (level === 8 ? 1.12 : 1.0);
+    const archBack = -0.32 - (1 - absF) * 0.24 - (i % 2) * 0.05;
+    // Lower graceful fan arc so tails flare WIDE around the silhouette instead of sticking straight up
+    const rise = 0.38 + (1 - absF) * 0.42;
+    const sideDir = Math.sin(fanAngle);
+    const lateral = tailCount === 1 ? 0.72 : Math.sign(sideDir) * Math.pow(Math.abs(sideDir), 0.78);
 
     const p0 = new THREE.Vector3(0, 0.02, 0);
-    const p1 = new THREE.Vector3(Math.sin(fanAngle) * 0.22 * len, 0.24 * len, archBack * 0.55 * len);
-    const p2 = new THREE.Vector3(Math.sin(fanAngle) * 0.52 * len, rise * 0.85 * len, archBack * len);
+    const p1 = new THREE.Vector3(lateral * 0.36 * len, 0.16 * len, archBack * 0.58 * len);
+    const p2 = new THREE.Vector3(lateral * 0.78 * len, rise * 0.78 * len, archBack * 0.92 * len);
     const p3 = new THREE.Vector3(
-      Math.sin(fanAngle) * 0.68 * len,
-      rise * 1.14 * len,
-      (archBack * 0.72 - 0.1) * len
+      lateral * 1.02 * len,
+      rise * 0.98 * len + 0.06,
+      (archBack * 0.52 - 0.06) * len
     );
 
     const curve = new THREE.CatmullRomCurve3([p0, p1, p2, p3]);
-    const thickness = level === 1 ? 0.15 : 0.118 + (level >= 7 ? 0.012 : 0) - absF * 0.012;
+    const thickness = (level === 1 ? 0.165 : 0.132 + (level >= 7 ? 0.012 : 0)) - absF * 0.01;
 
     const tailGeo = createVariableTube(
       curve,
-      14,
-      9,
+      12,
+      8,
       u => {
-        const bulge = Math.sin(u * Math.PI);
-        return 0.028 + bulge * thickness * (1 - 0.16 * u);
+        // Plump soft brush profile (rounded lush middle, gracefully tapered tip)
+        const swell = Math.pow(Math.sin(Math.min(1, u) * Math.PI), 0.78);
+        return 0.024 + swell * thickness * (1 - 0.1 * u);
       },
       {
         colorFn: u => {
           const c = new THREE.Color();
-          if (u < 0.58) {
-            c.copy(baseCol).lerp(midCol, Math.max(0, (u - 0.26) / 0.32));
+          if (u < 0.52) {
+            c.copy(baseCol).lerp(midCol, Math.max(0, (u - 0.22) / 0.3));
           } else {
-            c.copy(midCol).lerp(tipCol, (u - 0.58) / 0.42);
+            c.copy(midCol).lerp(tipCol, (u - 0.52) / 0.48);
           }
           return c;
         },

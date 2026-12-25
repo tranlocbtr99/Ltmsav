@@ -211,7 +211,7 @@ export const EditTransactionModal: React.FC<EditTransactionModalProps> = ({
             options={[
               { value: 'expense', label: t('expense') },
               { value: 'income', label: t('income') },
-              { value: 'transfer', label: t('transfer') },
+              { value: 'transfer', label: t('transfer') === 'Chuyển khoản' ? 'Chuyển' : t('transfer') },
               { value: 'lend', label: t('loan') },
             ]}
           />
