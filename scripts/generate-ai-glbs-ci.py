@@ -359,7 +359,7 @@ def try_trellis2(cutout_png: Path, out_glb: Path, stage: str, seed: int = 42) ->
             12,      # tex_slat_sampling_steps
             3.0,     # tex_slat_rescale_t
             100000,  # decimation_target (TRELLIS.2 min >= 100000!)
-            512,     # texture_size (compact PBR atlas)
+            1024,    # texture_size (TRELLIS.2 min >= 1024; shrunk post-download if >1.8 MB)
         ]
         res = gradio_queue_call(hc, TRELLIS2_URL, fn_gen, data, sh, timeout_s=240.0)
         glb_obj = next(
