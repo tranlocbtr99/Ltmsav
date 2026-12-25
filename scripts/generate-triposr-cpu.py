@@ -67,6 +67,14 @@ def install_torchmcubes_shim() -> None:
     sys.modules["torchmcubes"] = mod
     log("[shim] Installed CPU scikit-image marching_cubes fallback for torchmcubes")
 
+    # Stub unused `rembg` dependency since we pass pre-cut RGBA PNGs
+    if "rembg" not in sys.modules:
+        rembg_mod = types.ModuleType("rembg")
+        rembg_mod.remove = lambda *a, **kw: None  # type: ignore[attr-defined]
+        rembg_mod.new_session = lambda *a, **kw: None  # type: ignore[attr-defined]
+        sys.modules["rembg"] = rembg_mod
+        log("[shim] Stubbed unused rembg import")
+
 
 def prepare_triposr_image(cutout_png: Path, foreground_ratio: float = 0.85, out_size: int = 512) -> Image.Image:
     """Center RGBA cutout on neutral gray (127, 127, 127) matching TripoSR training distribution."""

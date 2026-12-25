@@ -9,22 +9,6 @@ on:
 permissions:
   contents: read
 jobs:
-  hunyuan2mini:
-    runs-on: ubuntu-24.04
-    timeout-minutes: 10
-    steps:
-      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
-      - run: python3 -m pip install --break-system-packages --no-cache-dir gradio_client pillow numpy httpx
-      - name: Pilot Hunyuan3D-2mini-Turbo (fox-lv5, dragon-lv5)
-        run: python3 scripts/generate-ai-glbs-ci.py --space hunyuan2mini --stages fox-lv5,dragon-lv5 --cutout-dir public/art/pet/cutout --out-dir out-hy
-      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
-        if: always()
-        with:
-          name: pilot-v8-hunyuan2mini
-          path: out-hy/*.glb
-          if-no-files-found: warn
-          retention-days: 3
-
   direct3dv3:
     runs-on: ubuntu-24.04
     timeout-minutes: 10
