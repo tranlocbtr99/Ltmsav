@@ -65,11 +65,17 @@ jobs:
           mkdir -p build-output
 
           if [ -n "${KEYSTORE_BASE64:-}" ] && [ -n "${KEYSTORE_PASSWORD:-}" ]; then
-            echo "Signing with repository keystore secret."
+            echo "Signing with repository permanent keystore secret."
             printf '%s' "$KEYSTORE_BASE64" | base64 -d > "$KS"
             KS_PASS="$KEYSTORE_PASSWORD"
             ALIAS="${KEY_ALIAS:-ltmsav}"
             KEY_PASS="${KEY_PASSWORD:-$KS_PASS}"
+            if ! keytool -list -keystore "$KS" -storepass "$KS_PASS" -alias "$ALIAS" >/dev/null 2>&1; then
+              DETECTED_ALIAS=$(keytool -list -keystore "$KS" -storepass "$KS_PASS" | awk -F, '/PrivateKeyEntry/{print $1; exit}')
+              if [ -n "$DETECTED_ALIAS" ]; then
+                ALIAS="$DETECTED_ALIAS"
+              fi
+            fi
           else
             echo "KEYSTORE_BASE64 secret not set — generating new ephemeral RSA-2048 signing key."
             KS_PASS=$(openssl rand -hex 16)
@@ -100,7 +106,18 @@ jobs:
             --out "$SIGNED" \
             "$ALIGNED"
 
-          "$BUILD_TOOLS/apksigner" verify --verbose --print-certs "$SIGNED" | grep -E 'Verified|SHA-256 digest|SHA-1 digest'
+          VERIFY_OUT=$("$BUILD_TOOLS/apksigner" verify --verbose --print-certs "$SIGNED")
+          echo "$VERIFY_OUT" | grep -E 'Verified|SHA-256 digest|SHA-1 digest'
+          EXPECTED_SHA=$(node -p 'JSON.parse(require("fs").readFileSync("release.json")).certificateSha256 || ""')
+          PINNED=$(node -p 'String(Boolean(JSON.parse(require("fs").readFileSync("release.json")).baselineVerified))')
+          if [ "$PINNED" = "true" ] && [ -n "$EXPECTED_SHA" ]; then
+            ACTUAL_SHA=$(echo "$VERIFY_OUT" | awk -F': ' '/Signer #1 certificate SHA-256 digest:/{print tolower($2); exit}' | tr -d '[:space:]')
+            if [ "$ACTUAL_SHA" != "$(echo "$EXPECTED_SHA" | tr '[:upper:]' '[:lower:]')" ]; then
+              echo "::error::APK signing certificate SHA-256 mismatch! Expected $EXPECTED_SHA, got $ACTUAL_SHA"
+              exit 1
+            fi
+            echo "Permanent signing certificate pinned check passed ($ACTUAL_SHA)."
+          fi
           rm -f "$KS" "$ALIGNED"
           ls -lh "$SIGNED"
       - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
@@ -128,9 +145,11 @@ jobs:
           APK="build-output/LTMsav_${VERSION}.apk"
           if gh release view "$TAG" > /dev/null 2>&1; then
             gh release upload "$TAG" "$APK" --clobber
+            gh release edit "$TAG" --latest
           else
             gh release create "$TAG" "$APK" \
               --target "$GITHUB_SHA" \
+              --latest \
               --title "LTMsav v${VERSION}" \
-              --notes "Bản nâng cấp lớn LTMsav v${VERSION} (signed APK). Lưu ý: Nếu đang cài bản ký bằng khóa cũ, hãy sao lưu JSON hoặc đồng bộ Cloud trước khi gỡ bản cũ và cài bản này."
+              --notes "Bản LTMsav v${VERSION} (signed APK bằng khóa ký cố định đã ghim SHA-256). Lưu ý: Nếu đang cài bản cũ ký bằng khóa tạm trước đó, hãy sao lưu JSON hoặc đồng bộ Cloud trước khi gỡ bản cũ và cài bản này lần cuối. Từ các bản sau sẽ cập nhật đè/OTA bình thường."
           fi
