@@ -14,6 +14,7 @@ import {
   ChevronDown,
   ChevronUp,
   ArrowLeftRight,
+  Settings,
 } from 'lucide-react';
 import {
   Account,
@@ -159,10 +160,9 @@ export const PendingInboxPanel: React.FC<PendingInboxPanelProps> = ({
               onClick={() => setControlsOpen(v => !v)}
               aria-expanded={controlsOpen}
               aria-label="Mở rộng cài đặt bắt thông báo"
-              className="h-9 px-2.5 rounded-full bg-[var(--glass-well)] border border-[var(--glass-border-outer)] text-[11.5px] font-semibold text-[var(--fg)] inline-flex items-center gap-1 fg-press"
+              className="w-9 h-9 rounded-full bg-[var(--glass-well)] border border-[var(--glass-border-outer)] text-[var(--fg)] inline-flex items-center justify-center fg-press"
             >
-              <span>Cài đặt</span>
-              {controlsOpen ? <ChevronUp className="w-3.5 h-3.5" /> : <ChevronDown className="w-3.5 h-3.5" />}
+              <Settings className="w-4 h-4" />
             </button>
           </div>
         </div>

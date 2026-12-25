@@ -1,11 +1,11 @@
 {
   "applicationId": "com.ltmsav.app",
-  "versionCode": 10002,
-  "versionName": "1.0.0.2",
-  "previousVersionCode": 10001,
+  "versionCode": 10003,
+  "versionName": "1.0.0.3",
+  "previousVersionCode": 10002,
   "certificateSha256": "2c27663bcc2d6be25abfc8115bbfaf40b14e059404376a2f7b81b148ac1a0bbc",
   "baselineVerified": true,
-  "reportedInstalledVersion": "1.0.0.2",
+  "reportedInstalledVersion": "1.0.0.3",
   "releaseStatus": "ready",
   "userApprovedRepackage": true
 }

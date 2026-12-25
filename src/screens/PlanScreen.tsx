@@ -1,12 +1,13 @@
 import React, { useMemo, useState } from 'react';
 import { Plus, Trash2, CalendarClock, Sparkles, AlertTriangle, CheckCircle2, BellRing } from 'lucide-react';
-import { Account, AppSettings, Budget, Category, DebtOrLoan, LocalReminderConfig, RecurringRule, SavingsGoal, Transaction } from '../types';
+import { Account, AppSettings, Budget, Category, DebtOrLoan, LocalReminderConfig, RecurringRule, SavingsGoal, SavingsPetState, Transaction } from '../types';
 import { DEFAULT_REMINDER_CONFIG } from '../services/reminderManager';
 import { evaluateSmartBudget } from '../services/smartBudget';
 import { detectRecurringCandidates } from '../services/recurringDetector';
 import { generateCashflowForecast } from '../services/forecastEngine';
 import { dueDates, occurrenceNote } from '../services/recurrence';
 import { SmartBudgetPanel } from '../components/SmartBudgetPanel';
+import { SavingsPetHabitat } from '../components/SavingsPetHabitat';
 import { EmptyState, GlassButton, GlassPanel, GlassTabs, Row, Sheet, formatCompact, formatVnd } from '../ui/glass';
 import { EditorialBanner, IllustratedEmptyState, ScenicForecastCard, ScenicPotCard } from '../ui/Artwork';
 
@@ -23,6 +24,8 @@ function formatRecurringSchedule(r: RecurringRule): string {
 }
 
 interface PlanScreenProps {
+  activeSub?: 'budgets' | 'goals' | 'recurring' | 'forecast';
+  onSubChange?: (s: 'budgets' | 'goals' | 'recurring' | 'forecast') => void;
   accounts: Account[];
   categories: Category[];
   transactions: Transaction[];
@@ -30,6 +33,7 @@ interface PlanScreenProps {
   debts: DebtOrLoan[];
   recurringRules: RecurringRule[];
   savingsGoals: SavingsGoal[];
+  savingsPet?: SavingsPetState;
   settings: AppSettings;
   onSetBudget: (categoryId: string, limit: number) => void;
   onDeleteBudget: (id: string) => void;
@@ -37,12 +41,17 @@ interface PlanScreenProps {
   onUpsertGoal: (goal: Omit<SavingsGoal, 'id' | 'createdAt'> & { id?: string }) => void;
   onDepositGoal: (goalId: string, amount: number) => void;
   onDeleteGoal: (id: string) => void;
+  onFeedPet?: (amount: number, goalId?: string) => void;
+  onTapPet?: () => void;
+  onSavePetConfig?: (pet: SavingsPetState) => void;
   onSaveReminders: (config: LocalReminderConfig) => void;
   onAddTransaction: (tx: Omit<Transaction, 'id' | 'createdAt'>) => void;
   onToast: (msg: string) => void;
 }
 
 export const PlanScreen: React.FC<PlanScreenProps> = ({
+  activeSub,
+  onSubChange,
   accounts,
   categories,
   transactions,
@@ -50,6 +59,7 @@ export const PlanScreen: React.FC<PlanScreenProps> = ({
   debts,
   recurringRules,
   savingsGoals,
+  savingsPet,
   settings,
   onSetBudget,
   onDeleteBudget,
@@ -57,11 +67,19 @@ export const PlanScreen: React.FC<PlanScreenProps> = ({
   onUpsertGoal,
   onDepositGoal,
   onDeleteGoal,
+  onFeedPet,
+  onTapPet,
+  onSavePetConfig,
   onSaveReminders,
   onAddTransaction,
   onToast,
 }) => {
-  const [sub, setSub] = useState<'budgets' | 'goals' | 'recurring' | 'forecast'>('budgets');
+  const [localSub, setLocalSub] = useState<'budgets' | 'goals' | 'recurring' | 'forecast'>('budgets');
+  const sub = activeSub ?? localSub;
+  const setSub = (next: 'budgets' | 'goals' | 'recurring' | 'forecast') => {
+    setLocalSub(next);
+    onSubChange?.(next);
+  };
   const [addBudgetOpen, setAddBudgetOpen] = useState(false);
   const [budgetCatId, setBudgetCatId] = useState(() => categories.find(c => c.type === 'expense')?.id || '');
   const [budgetAmt, setBudgetAmt] = useState('');
@@ -322,6 +340,18 @@ export const PlanScreen: React.FC<PlanScreenProps> = ({
 
       {sub === 'goals' && (
         <div className="space-y-3">
+          {savingsPet && onFeedPet && onTapPet && onSavePetConfig && (
+            <SavingsPetHabitat
+              pet={savingsPet}
+              accounts={accounts}
+              savingsGoals={savingsGoals}
+              onFeed={onFeedPet}
+              onTapPet={onTapPet}
+              onSavePetConfig={onSavePetConfig}
+              onToast={onToast}
+            />
+          )}
+
           {savingsGoals.length === 0 ? (
             <IllustratedEmptyState
               imageSrc="/art/empty-glass-vault.jpg"

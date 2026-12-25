@@ -9,6 +9,23 @@ export interface SharedImagePayload {
   receivedAt?: string;
 }
 
+export interface NativeOtaProgressPayload {
+  status: 'downloading' | 'ready' | 'error' | 'cancelled';
+  version: string;
+  percent: number;
+  downloadedBytes: number;
+  totalBytes: number;
+  filePath?: string;
+  error?: string;
+}
+
+export interface NativeDownloadedOtaInfo {
+  version: string | null;
+  filePath?: string;
+  fileSize?: number;
+  downloadedAt?: string;
+}
+
 interface BankCapturePluginInterface {
   isPermissionGranted(): Promise<{ granted: boolean }>;
   getServiceStatus(): Promise<BankCaptureStatus>;
@@ -26,6 +43,12 @@ interface BankCapturePluginInterface {
   cancelReminder(opts: { id: number }): Promise<void>;
   exportJsonBackup(opts: { filename: string; content: string; share?: boolean }): Promise<{ success: boolean; path: string }>;
   setSystemBarsTheme(opts: { isDark: boolean }): Promise<void>;
+  downloadOtaApk(opts: { url: string; version: string }): Promise<{ started: boolean }>;
+  cancelOtaDownload(): Promise<void>;
+  getDownloadedOta(): Promise<NativeDownloadedOtaInfo>;
+  installDownloadedOta(): Promise<{ started: boolean; needsUnknownSourcesPermission?: boolean }>;
+  clearDownloadedOta(): Promise<void>;
+  addListener(eventName: 'otaDownloadProgress', listenerFunc: (data: NativeOtaProgressPayload) => void): Promise<{ remove: () => Promise<void> }>;
 }
 
 const BankCapture = registerPlugin<BankCapturePluginInterface>('BankCapture');
@@ -157,6 +180,52 @@ export async function exportNativeJsonBackup(
 ): Promise<{ success: boolean; path: string } | null> {
   try {
     return await BankCapture.exportJsonBackup({ filename, content, share });
+  } catch {
+    return null;
+  }
+}
+
+export async function startNativeOtaDownload(url: string, version: string): Promise<{ started: boolean }> {
+  return await BankCapture.downloadOtaApk({ url, version });
+}
+
+export async function cancelNativeOtaDownload(): Promise<void> {
+  try {
+    await BankCapture.cancelOtaDownload();
+  } catch {
+    // Web/PWA fallback
+  }
+}
+
+export async function getNativeDownloadedOta(): Promise<NativeDownloadedOtaInfo | null> {
+  try {
+    const res = await BankCapture.getDownloadedOta();
+    return res && res.version ? res : null;
+  } catch {
+    return null;
+  }
+}
+
+export async function installNativeDownloadedOta(): Promise<{ started: boolean; needsUnknownSourcesPermission?: boolean }> {
+  return await BankCapture.installDownloadedOta();
+}
+
+export async function clearNativeDownloadedOta(): Promise<void> {
+  try {
+    await BankCapture.clearDownloadedOta();
+  } catch {
+    // Web/PWA fallback
+  }
+}
+
+export async function subscribeNativeOtaProgress(
+  onProgress: (data: NativeOtaProgressPayload) => void
+): Promise<(() => void) | null> {
+  try {
+    const handle = await BankCapture.addListener('otaDownloadProgress', onProgress);
+    return () => {
+      void handle.remove();
+    };
   } catch {
     return null;
   }

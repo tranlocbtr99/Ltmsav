@@ -195,6 +195,33 @@ export interface SavingsGoal extends SyncMeta {
   createdAt: string;
 }
 
+export type SavingsPetSpecies = 'mochi-fox' | 'cloud-dragon';
+
+export interface SavingsPetFeedLog {
+  id: string;
+  amount: number;
+  date: string; // YYYY-MM-DD
+  goalId?: string;
+  createdAt: string;
+}
+
+export interface SavingsPetState {
+  name: string;
+  species: SavingsPetSpecies;
+  dailyMinFeedVnd: number;
+  reminderEnabled: boolean;
+  reminderTime: string; // HH:mm
+  lastFedDate?: string; // YYYY-MM-DD
+  lastFedAt?: string; // ISO
+  todayFedVnd: number;
+  todayFedDate?: string; // YYYY-MM-DD
+  totalFedVnd: number;
+  streakDays: number;
+  petTaps: number;
+  feedHistory: SavingsPetFeedLog[];
+  updatedAt?: string;
+}
+
 export interface BankDebugLogEntry {
   packageName: string;
   title: string;

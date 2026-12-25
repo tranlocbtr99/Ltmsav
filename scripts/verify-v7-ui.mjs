@@ -239,9 +239,34 @@ try {
   await page.waitForTimeout(250);
   await page.screenshot({ animations: 'disabled', path: 'ui-proof/v7/reports-bloom.png' });
 
-  // 6. Theme Studio switching (Obsidian Gold & Emerald Prestige)
+  // 6. Savings Spirit Pet habitat: pet tap + feed + screenshot
+  await nav.getByRole('button', { name: /Kế hoạch/ }).click();
+  await page.getByRole('group', { name: 'Phân mục kế hoạch' }).getByRole('button', { name: /Hũ \(1\)/ }).click();
+  await page.getByRole('button', { name: /Vuốt ve linh thú Mochi/ }).waitFor();
+  await page.getByRole('button', { name: /Vuốt ve linh thú Mochi/ }).click();
+  await page.waitForTimeout(250);
+  await page.screenshot({ animations: 'disabled', path: 'ui-proof/v7/pet-habitat.png' });
+  await page.getByRole('button', { name: /\+20k|\+20\.000/i }).first().click();
+  await page.waitForTimeout(300);
+
+  // 7. Editable AI Draft Card: parse -> Sửa -> change amount -> Lưu & Ghi sổ
+  await nav.getByRole('button', { name: /^AI/ }).click();
+  await page.getByPlaceholder(/Hỏi, nói hoặc quét hóa đơn/).fill('Ăn trưa 45k tiền mặt');
+  await page.getByRole('button', { name: 'Gửi' }).click();
+  await page.getByRole('button', { name: 'Sửa' }).waitFor({ timeout: 10000 });
+  await page.getByRole('button', { name: 'Sửa' }).click();
+  await page.getByRole('textbox', { name: 'Số tiền giao dịch' }).fill('55000');
+  await page.screenshot({ animations: 'disabled', path: 'ui-proof/v7/ai-edit-draft.png' });
+  await page.getByRole('button', { name: /Lưu & Ghi sổ/ }).click();
+  await page.waitForTimeout(250);
+
+  // 8. Theme Studio switching + "Có gì mới" Changelog Modal
   await page.locator('header').getByRole('button', { name: 'Hồ sơ và Cài đặt' }).click();
   await page.getByText('Kho giao diện (Theme Studio)').waitFor();
+  await page.getByRole('button', { name: /Có gì mới/ }).click();
+  await page.getByText('Có gì mới trên LTMsav').waitFor();
+  await page.screenshot({ animations: 'disabled', path: 'ui-proof/v7/ota-whats-new.png' });
+  await page.getByRole('button', { name: 'Đã hiểu' }).click();
   await page.getByRole('button', { name: /Obsidian Gold/ }).click();
   await page.waitForTimeout(200);
   await page.screenshot({ animations: 'disabled', path: 'ui-proof/v7/profile-themes.png' });

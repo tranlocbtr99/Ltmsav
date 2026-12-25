@@ -33,6 +33,7 @@ import { isVoiceSupported, startVoiceRecognition } from '../services/voiceInput'
 import { GlassButton, GlassPanel, GlassTabs, formatVnd } from '../ui/glass';
 import { AiMascotHeader } from '../ui/Artwork';
 import { MarkdownText } from '../ui/MarkdownText';
+import { AiDraftCard } from '../components/AiDraftCard';
 
 const CHAT_STORAGE_KEY = 'ltmsav_ai_chat_history';
 const MAX_SAVED_MESSAGES = 30;
@@ -432,6 +433,19 @@ export const AiScreen: React.FC<AiScreenProps> = ({
     }
   };
 
+  const updateCommand = (msgId: string, cmdIdx: number, nextCmd: AiParsedCommand) => {
+    setMessages(prev =>
+      prev.map(m =>
+        m.id === msgId
+          ? {
+              ...m,
+              commands: m.commands?.map((c, idx) => (idx === cmdIdx ? nextCmd : c)),
+            }
+          : m
+      )
+    );
+  };
+
   const dismissCommand = (msgId: string, cmdIdx: number) => {
     setMessages(prev =>
       prev.map(m =>
@@ -579,33 +593,15 @@ export const AiScreen: React.FC<AiScreenProps> = ({
                 {m.commands && m.commands.length > 0 && (
                   <div className="w-full space-y-2">
                     {m.commands.map((cmd, idx) => (
-                      <GlassPanel key={idx} padded className="space-y-2">
-                        <div className="flex items-center justify-between gap-2">
-                          <div className="min-w-0">
-                            <div className="text-[13.5px] font-bold text-[var(--fg)] truncate">
-                              {cmd.description || cmd.category || 'Giao dịch nháp'}
-                            </div>
-                            <div className="text-[11.5px] text-[var(--fg-muted)]">
-                              {cmd.account || 'Chưa rõ ví'} · {cmd.category || 'Khác'} · {cmd.date}
-                            </div>
-                          </div>
-                          <div
-                            className="text-[15px] font-extrabold tabular-nums shrink-0"
-                            style={{ color: cmd.kind === 'income' ? 'var(--income)' : 'var(--expense)' }}
-                          >
-                            {cmd.kind === 'income' ? '+' : '−'}
-                            {formatVnd(cmd.amount)}
-                          </div>
-                        </div>
-                        <div className="flex gap-2 justify-end">
-                          <GlassButton size="sm" onClick={() => dismissCommand(m.id, idx)}>
-                            <X size={14} /> Hủy
-                          </GlassButton>
-                          <GlassButton size="sm" variant="primary" onClick={() => confirmCommand(m.id, idx, cmd)}>
-                            <Check size={14} /> Đồng ý ghi
-                          </GlassButton>
-                        </div>
-                      </GlassPanel>
+                      <AiDraftCard
+                        key={idx}
+                        command={cmd}
+                        accounts={accounts}
+                        categories={categories}
+                        onUpdate={next => updateCommand(m.id, idx, next)}
+                        onConfirm={finalCmd => confirmCommand(m.id, idx, finalCmd)}
+                        onDismiss={() => dismissCommand(m.id, idx)}
+                      />
                     ))}
                   </div>
                 )}

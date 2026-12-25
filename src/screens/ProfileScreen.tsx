@@ -22,7 +22,7 @@ import { Account, AppSettings, Category, CategoryActions, Transaction } from '..
 import { CloudProfileSection } from '../components/CloudProfileSection';
 import { ShareBalanceSection } from '../components/ShareBalanceSection';
 import { CategoryManager } from '../components/CategoryManager';
-import { checkAppUpdate, AppUpdateInfo } from '../services/updateManager';
+import { checkAppUpdate, AppUpdateInfo, OtaDownloadState } from '../services/updateManager';
 import { GlassButton, GlassPanel, Row, SectionLabel, Sheet } from '../ui/glass';
 import { MemberPassportCard } from '../ui/Artwork';
 
@@ -46,6 +46,9 @@ interface ProfileScreenProps extends CategoryActions {
   accounts: Account[];
   transactions: Transaction[];
   isDark: boolean;
+  otaState?: OtaDownloadState;
+  onOpenOtaModal?: (info?: AppUpdateInfo) => void;
+  onOpenWhatsNew?: () => void;
   onUpdateSettings: (s: AppSettings) => void;
   onToggleTheme: () => void;
   onExportBackup: () => void;
@@ -62,6 +65,9 @@ export const ProfileScreen: React.FC<ProfileScreenProps> = ({
   accounts,
   transactions,
   isDark,
+  otaState,
+  onOpenOtaModal,
+  onOpenWhatsNew,
   onUpdateSettings,
   onToggleTheme,
   onExportBackup,
@@ -97,7 +103,8 @@ export const ProfileScreen: React.FC<ProfileScreenProps> = ({
       setOtaInfo(info);
       if (info.isUpdateAvailable) {
         setOtaStatus(`Đã có bản mới v${info.latestVersion}!`);
-        setOtaSheet(true);
+        if (onOpenOtaModal) onOpenOtaModal(info);
+        else setOtaSheet(true);
       } else {
         setOtaStatus(`Bạn đang dùng phiên bản mới nhất (v${release.versionName})`);
         onToast('Bạn đang dùng phiên bản mới nhất.');
@@ -281,15 +288,40 @@ export const ProfileScreen: React.FC<ProfileScreenProps> = ({
         <SectionLabel>Thông tin & Cập nhật</SectionLabel>
         <GlassPanel divided>
           <Row
-            onClick={() => void handleCheckOta()}
+            onClick={() => {
+              if (otaState?.status === 'ready' || otaState?.status === 'downloading') {
+                onOpenOtaModal?.();
+              } else {
+                void handleCheckOta();
+              }
+            }}
             icon={<ArrowDownToLine size={18} style={{ color: 'var(--accent)' }} />}
             title="Kiểm tra cập nhật (OTA)"
-            subtitle={otaStatus || `Phiên bản hiện tại v${release.versionName}`}
+            subtitle={
+              otaState?.status === 'ready'
+                ? `Đã tải sẵn v${otaState.version} · Bấm để cài đặt`
+                : otaState?.status === 'downloading'
+                  ? `Đang tải v${otaState.version} (${otaState.percent}%)...`
+                  : otaStatus || `Phiên bản hiện tại v${release.versionName}`
+            }
             trailing={
               <span className="text-[11px] font-semibold px-2.5 py-1 rounded-full bg-[var(--glass-control)] border border-[var(--glass-border)] text-[var(--fg-muted)]">
-                {otaChecking ? 'Đang check...' : `v${release.versionName}`}
+                {otaChecking
+                  ? 'Đang check...'
+                  : otaState?.status === 'ready'
+                    ? 'Cài ngay'
+                    : otaState?.status === 'downloading'
+                      ? `${otaState.percent}%`
+                      : `v${release.versionName}`}
               </span>
             }
+          />
+          <Row
+            onClick={() => onOpenWhatsNew?.()}
+            icon={<Sparkles size={18} style={{ color: 'var(--accent-2)' }} />}
+            title={`Có gì mới (v${release.versionName})`}
+            subtitle="Xem lại lịch sử cập nhật & tính năng mới"
+            trailing={<ChevronRight size={16} className="text-[var(--fg-muted)]" />}
           />
           <Row
             onClick={() => {

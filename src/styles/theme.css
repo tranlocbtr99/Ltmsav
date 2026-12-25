@@ -2042,3 +2042,148 @@ html.dark[data-vtheme="aurora-violet"] {
   .fg-grand-hero-sheen,
   .fg-voice-wave span { animation: none; }
 }
+
+/* ==========================================================================
+   LTMsav v1.0.0.3 — OTA Progress Bar + Animated Savings Spirit Pet
+   ========================================================================== */
+
+.fg-ota-track {
+  height: 9px;
+  border-radius: 999px;
+  background: var(--glass-well);
+  border: 1px solid var(--glass-border-outer);
+  overflow: hidden;
+}
+.fg-ota-progress {
+  height: 100%;
+  border-radius: 999px;
+  background: linear-gradient(90deg, var(--accent), var(--accent-2));
+  transition: width 180ms ease-out;
+  box-shadow: 0 0 12px var(--accent);
+}
+
+.fg-pet-card {
+  border-radius: 28px;
+  overflow: hidden;
+  border: 1px solid var(--glass-border);
+  box-shadow: var(--glass-shadow);
+}
+.fg-pet-stage {
+  position: relative;
+  padding: 13px 14px 12px;
+  overflow: hidden;
+}
+html.dark .fg-pet-stage {
+  background: linear-gradient(160deg, #1d1429 0%, #162238 56%, #0c1f25 100%) !important;
+}
+.fg-pet-bubble {
+  max-width: 92%;
+  padding: 7px 13px;
+  border-radius: 18px;
+  background: rgba(255, 255, 255, 0.88);
+  color: #1e293b;
+  font-size: 11.5px;
+  font-weight: 700;
+  text-align: center;
+  line-height: 1.35;
+  box-shadow: 0 8px 20px -10px rgba(15, 23, 42, 0.25);
+  border: 1px solid rgba(255, 255, 255, 0.8);
+}
+html.dark .fg-pet-bubble {
+  background: rgba(255, 255, 255, 0.14);
+  color: #f8fafc;
+  border-color: rgba(255, 255, 255, 0.24);
+  backdrop-filter: blur(10px);
+}
+
+@keyframes pet-breathe {
+  0%, 100% { transform: scaleY(1) translateY(0); }
+  50%      { transform: scaleY(1.035) translateY(-2px); }
+}
+@keyframes pet-joy {
+  0%, 100% { transform: translateY(0) scale(1); }
+  45%      { transform: translateY(-9px) scale(1.04, 0.96); }
+}
+@keyframes pet-jump {
+  0%   { transform: translateY(0) scale(1, 1); }
+  30%  { transform: translateY(-18px) scale(0.95, 1.07); }
+  65%  { transform: translateY(2px) scale(1.06, 0.93); }
+  100% { transform: translateY(0) scale(1, 1); }
+}
+@keyframes pet-shiver {
+  0%, 100% { transform: translateX(0); }
+  25%      { transform: translateX(-2px) rotate(-1deg); }
+  75%      { transform: translateX(2px) rotate(1deg); }
+}
+@keyframes pet-sleep {
+  0%, 100% { transform: scaleY(1); }
+  50%      { transform: scaleY(1.045) scaleX(0.98); }
+}
+@keyframes pet-tail {
+  0%, 100% { transform: rotate(-6deg); }
+  50%      { transform: rotate(12deg); }
+}
+@keyframes pet-blink {
+  0%, 92%, 100% { transform: scaleY(1); }
+  96%           { transform: scaleY(0.1); }
+}
+@keyframes pet-wing-l {
+  0%, 100% { transform: rotate(0deg); }
+  50%      { transform: rotate(-10deg); }
+}
+@keyframes pet-wing-r {
+  0%, 100% { transform: rotate(0deg); }
+  50%      { transform: rotate(10deg); }
+}
+@keyframes pet-orbit {
+  0%   { opacity: 0.72; }
+  50%  { opacity: 1; }
+  100% { opacity: 0.72; }
+}
+@keyframes pet-float-heart {
+  0%   { opacity: 1; transform: translateY(0) scale(0.7); }
+  100% { opacity: 0; transform: translateY(-48px) scale(1.25); }
+}
+@keyframes pet-zzz {
+  0%   { opacity: 0; transform: translateY(4px); }
+  45%  { opacity: 0.95; }
+  100% { opacity: 0; transform: translateY(-12px); }
+}
+
+.fg-pet-breathe { animation: pet-breathe 2.8s ease-in-out infinite; }
+.fg-pet-joy     { animation: pet-joy 1.15s ease-in-out infinite; }
+.fg-pet-jump    { animation: pet-jump 0.52s cubic-bezier(0.34, 1.56, 0.64, 1); }
+.fg-pet-shiver  { animation: pet-shiver 0.8s ease-in-out infinite; }
+.fg-pet-sleep   { animation: pet-sleep 3.6s ease-in-out infinite; }
+.fg-pet-tail    { animation: pet-tail 1.8s ease-in-out infinite; }
+.fg-pet-blink   { animation: pet-blink 4.2s ease-in-out infinite; }
+.fg-pet-wing-l  { animation: pet-wing-l 2.2s ease-in-out infinite; }
+.fg-pet-wing-r  { animation: pet-wing-r 2.2s ease-in-out infinite; }
+.fg-pet-orbit   { animation: pet-orbit 3s ease-in-out infinite; }
+.fg-pet-zzz     { animation: pet-zzz 2.6s ease-in-out infinite; }
+.fg-pet-sparkle { animation: pet-orbit 1.4s ease-in-out infinite; }
+
+.fg-pet-heart {
+  position: absolute;
+  top: 28%;
+  pointer-events: none;
+  animation: pet-float-heart 1.05s ease-out forwards;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .fg-pet-breathe,
+  .fg-pet-joy,
+  .fg-pet-jump,
+  .fg-pet-shiver,
+  .fg-pet-sleep,
+  .fg-pet-tail,
+  .fg-pet-blink,
+  .fg-pet-wing-l,
+  .fg-pet-wing-r,
+  .fg-pet-orbit,
+  .fg-pet-zzz,
+  .fg-pet-sparkle,
+  .fg-pet-heart {
+    animation: none;
+  }
+}

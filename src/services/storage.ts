@@ -1,6 +1,7 @@
 import { validRecurringRule } from './recurrence';
 import release from '../../release.json';
-import { Account, Category, Transaction, Budget, DebtOrLoan, AuditLog, AppSettings, RecurringRule, InvestmentHolding, PendingBankTx, SavingsGoal } from '../types';
+import { Account, Category, Transaction, Budget, DebtOrLoan, AuditLog, AppSettings, RecurringRule, InvestmentHolding, PendingBankTx, SavingsGoal, SavingsPetState } from '../types';
+import { DEFAULT_SAVINGS_PET, applyPetFeed } from './petEngine';
 
 const SCHEMA_VERSION = 9;
 
@@ -18,6 +19,7 @@ const STORAGE_KEYS = {
   INVESTMENTS: 'ltmsav_investments_v1',
   PENDING_BANK_TX: 'ltmsav_pending_bank_tx_v1',
   SAVINGS_GOALS: 'ltmsav_savings_goals_v1',
+  SAVINGS_PET: 'ltmsav_savings_pet_v1',
 };
 
 // Initial default data seed — empty for new users
@@ -683,6 +685,7 @@ class StorageManager {
         investments: this.getInvestments(),
         pendingBankTxs: this.getPendingBankTxs(),
         savingsGoals: this.getSavingsGoals(),
+        savingsPet: this.getSavingsPet(),
       }
     };
     return JSON.stringify(payload, null, 2);
@@ -765,6 +768,9 @@ class StorageManager {
       if (parsed.data.investments !== undefined) this.saveInvestments(parsed.data.investments);
       if (parsed.data.pendingBankTxs !== undefined) this.set(STORAGE_KEYS.PENDING_BANK_TX, parsed.data.pendingBankTxs);
       if (parsed.data.savingsGoals !== undefined) this.saveSavingsGoals(parsed.data.savingsGoals);
+      if (parsed.data.savingsPet !== undefined && parsed.data.savingsPet && typeof parsed.data.savingsPet === 'object') {
+        this.saveSavingsPet({ ...DEFAULT_SAVINGS_PET, ...parsed.data.savingsPet });
+      }
       });
       return { success: true, message: 'Khôi phục toàn bộ dữ liệu thành công!' };
     } catch (e: any) {
@@ -887,6 +893,51 @@ class StorageManager {
     this.saveSavingsGoals(list);
   }
 
+  // --- Savings Spirit Pet (Linh thú tiết kiệm) ---
+  getSavingsPet(): SavingsPetState {
+    const saved = this.get<Partial<SavingsPetState>>(STORAGE_KEYS.SAVINGS_PET, {});
+    return {
+      ...DEFAULT_SAVINGS_PET,
+      ...saved,
+      feedHistory: Array.isArray(saved.feedHistory) ? saved.feedHistory : [],
+    };
+  }
+
+  saveSavingsPet(pet: SavingsPetState): SavingsPetState {
+    const next: SavingsPetState = {
+      ...DEFAULT_SAVINGS_PET,
+      ...pet,
+      name: (pet.name || 'Mochi').trim().slice(0, 24) || 'Mochi',
+      dailyMinFeedVnd: Math.max(1_000, Math.round(pet.dailyMinFeedVnd || 20_000)),
+      updatedAt: new Date().toISOString(),
+    };
+    this.set(STORAGE_KEYS.SAVINGS_PET, next);
+    return next;
+  }
+
+  feedSavingsPet(amount: number, goalId?: string): { pet: SavingsPetState; goal: SavingsGoal } {
+    const safeAmt = Math.round(amount);
+    if (!Number.isSafeInteger(safeAmt) || safeAmt <= 0) {
+      throw new Error('Số tiền cho linh thú ăn phải lớn hơn 0.');
+    }
+    const pet = this.getSavingsPet();
+    const goals = this.getSavingsGoals();
+    let targetGoal = goalId ? goals.find(g => g.id === goalId) : goals[0];
+    if (!targetGoal) {
+      targetGoal = this.upsertSavingsGoal({
+        name: `Quỹ nuôi ${pet.name}`,
+        targetAmount: 5_000_000,
+        currentAmount: 0,
+        color: pet.species === 'cloud-dragon' ? '#0ea5e9' : '#ec4899',
+        iconName: 'PiggyBank',
+      });
+    }
+    const updatedGoal = this.depositSavingsGoal(targetGoal.id, safeAmt) || targetGoal;
+    const updatedPet = applyPetFeed(pet, safeAmt, updatedGoal.id);
+    this.set(STORAGE_KEYS.SAVINGS_PET, updatedPet);
+    return { pet: updatedPet, goal: updatedGoal };
+  }
+
   resetToDefault(): void {
     this.createAutomaticSnapshot('Sao lưu tự động trước khi đặt lại mặc định');
     localStorage.removeItem(STORAGE_KEYS.ACCOUNTS);
@@ -900,6 +951,7 @@ class StorageManager {
     localStorage.removeItem(STORAGE_KEYS.INVESTMENTS);
     localStorage.removeItem(STORAGE_KEYS.PENDING_BANK_TX);
     localStorage.removeItem(STORAGE_KEYS.SAVINGS_GOALS);
+    localStorage.removeItem(STORAGE_KEYS.SAVINGS_PET);
   }
 
   // Permanently delete every trace of local data (account erasure, GDPR-style)

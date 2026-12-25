@@ -9,9 +9,10 @@ import {
   TrendingUp,
   TrendingDown,
 } from 'lucide-react';
-import { Account, Category, InvestmentHolding, Transaction } from '../types';
+import { Account, Category, InvestmentHolding, SavingsGoal, SavingsPetState, Transaction } from '../types';
 import { summarizePortfolio } from '../services/portfolioCalc';
 import { DynamicIcon } from '../components/DynamicIcon';
+import { SavingsPetMiniCard } from '../components/SavingsPetHabitat';
 import { GlassPanel, GlassTabs, Row, SectionLabel, formatCompact, formatVnd } from '../ui/glass';
 import { EditorialHeroCard, IllustratedEmptyState, MetalBankCard, ScenicForecastCard } from '../ui/Artwork';
 import { ScreenId } from '../ui/Shell';
@@ -61,6 +62,8 @@ interface HomeScreenProps {
   categories: Category[];
   transactions: Transaction[];
   investments: InvestmentHolding[];
+  savingsGoals?: SavingsGoal[];
+  savingsPet?: SavingsPetState;
   pendingBankCount: number;
   forecastMinBalance?: number;
   forecastAlertCount?: number;
@@ -71,6 +74,8 @@ interface HomeScreenProps {
   onSelectTx: (tx: Transaction) => void;
   onNavigate: (id: ScreenId) => void;
   onOpenPending: () => void;
+  onOpenPet?: () => void;
+  onQuickFeedPet?: (amount: number) => void;
 }
 
 
@@ -80,6 +85,8 @@ export const HomeScreen: React.FC<HomeScreenProps> = ({
   categories,
   transactions,
   investments,
+  savingsGoals = [],
+  savingsPet,
   pendingBankCount,
   forecastMinBalance,
   forecastAlertCount = 0,
@@ -90,6 +97,8 @@ export const HomeScreen: React.FC<HomeScreenProps> = ({
   onSelectTx,
   onNavigate,
   onOpenPending,
+  onOpenPet,
+  onQuickFeedPet,
 }) => {
   const [period, setPeriod] = useState<Period>('m');
   const [selectedIdx, setSelectedIdx] = useState<number | null>(null);
@@ -414,6 +423,17 @@ export const HomeScreen: React.FC<HomeScreenProps> = ({
           <span className="text-[11.5px] font-semibold text-[var(--fg)]">Tài sản</span>
         </button>
       </div>
+
+      {/* 2b. Compact Animated Savings Spirit Pet Companion */}
+      {savingsPet && onOpenPet && onQuickFeedPet && (
+        <SavingsPetMiniCard
+          pet={savingsPet}
+          accounts={accounts}
+          savingsGoals={savingsGoals}
+          onOpenHabitat={onOpenPet}
+          onQuickFeed={onQuickFeedPet}
+        />
+      )}
 
       {/* 3. Apple Wallet Horizontal Translucent Account Cards */}
       {activeAccounts.length > 0 && (

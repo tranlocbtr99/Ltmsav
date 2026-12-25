@@ -1,9 +1,10 @@
-import { Account, DebtOrLoan, LocalReminderConfig } from '../types';
+import { Account, DebtOrLoan, LocalReminderConfig, SavingsPetState } from '../types';
 import { cancelNativeReminder, requestReminderPermission, scheduleNativeReminder } from './bankCaptureBridge';
 
 const DAILY_REMINDER_ID = 1001;
 const CREDIT_BASE_ID = 2000;
 const INSTALLMENT_BASE_ID = 3000;
+const PET_FEED_REMINDER_ID = 4001;
 const MAX_SLOT_COUNT = 20;
 
 export const DEFAULT_REMINDER_CONFIG: LocalReminderConfig = {
@@ -38,9 +39,10 @@ function nextMonthlyTriggerMillis(dayOfMonth: number, hour = 9, minute = 0): num
 export async function syncAllReminders(
   config: LocalReminderConfig,
   accounts: Account[],
-  debts: DebtOrLoan[]
+  debts: DebtOrLoan[],
+  pet?: SavingsPetState
 ): Promise<{ scheduledCount: number; permissionGranted: boolean }> {
-  const anyEnabled = config.dailyEnabled || config.creditDueEnabled || config.installmentDueEnabled;
+  const anyEnabled = config.dailyEnabled || config.creditDueEnabled || config.installmentDueEnabled || Boolean(pet?.reminderEnabled);
   let permissionGranted = true;
   if (anyEnabled) {
     permissionGranted = await requestReminderPermission();
@@ -110,6 +112,21 @@ export async function syncAllReminders(
       if (ok) scheduledCount++;
       slot++;
     }
+  }
+
+  // 4. Daily savings spirit pet feeding reminder
+  if (pet?.reminderEnabled) {
+    const minStr = new Intl.NumberFormat('vi-VN').format(Math.max(1_000, pet.dailyMinFeedVnd || 20_000));
+    const ok = await scheduleNativeReminder({
+      id: PET_FEED_REMINDER_ID,
+      title: `🐾 ${pet.name || 'Mochi'} đang chờ ăn tiết kiệm!`,
+      body: `Nạp tối thiểu ${minStr}₫ vào hũ tiết kiệm hôm nay để ${pet.name || 'Mochi'} không bị đói và mau lớn nhé!`,
+      triggerAtMillis: nextDailyTriggerMillis(pet.reminderTime || '20:30'),
+      repeatDaily: true,
+    });
+    if (ok) scheduledCount++;
+  } else {
+    await cancelNativeReminder(PET_FEED_REMINDER_ID);
   }
 
   return { scheduledCount, permissionGranted };

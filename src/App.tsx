@@ -16,8 +16,10 @@ import {
   PendingBankTx,
   RecurringRule,
   SavingsGoal,
+  SavingsPetState,
   Transaction,
 } from './types';
+import { DEFAULT_SAVINGS_PET } from './services/petEngine';
 import {
   clearBankDebugLog,
   clearPendingSharedImage,
@@ -47,7 +49,17 @@ import { SecurityLockScreen } from './components/SecurityLockScreen';
 import { SplashScreen } from './components/SplashScreen';
 import { ConfirmationHost } from './components/Confirmation';
 import { AppUpdateBanner } from './components/AppUpdateBanner';
-import { checkAppUpdate, AppUpdateInfo } from './services/updateManager';
+import { OtaUpdateModal } from './components/OtaUpdateModal';
+import {
+  AppUpdateInfo,
+  IDLE_OTA_STATE,
+  OtaDownloadState,
+  checkAppUpdate,
+  getCachedOtaState,
+  startOtaDownload,
+  triggerOtaInstall,
+} from './services/updateManager';
+import { cancelNativeOtaDownload } from './services/bankCaptureBridge';
 import { runAutoSyncCycle } from './services/autoSync';
 import release from '../release.json';
 
@@ -55,6 +67,7 @@ export const App: React.FC = () => {
   const isOnline = useOnlineStatus();
   const [screen, setScreen] = useState<ScreenId>('home');
   const [ledgerTab, setLedgerTab] = useState<LedgerTab>('history');
+  const [planSub, setPlanSub] = useState<'budgets' | 'goals' | 'recurring' | 'forecast'>('budgets');
   const [ledgerAccountId, setLedgerAccountId] = useState<string>('all');
 
   const [accounts, setAccounts] = useState<Account[]>([]);
@@ -65,6 +78,7 @@ export const App: React.FC = () => {
   const [recurringRules, setRecurringRules] = useState<RecurringRule[]>([]);
   const [investments, setInvestments] = useState<InvestmentHolding[]>([]);
   const [savingsGoals, setSavingsGoals] = useState<SavingsGoal[]>([]);
+  const [savingsPet, setSavingsPet] = useState<SavingsPetState>(DEFAULT_SAVINGS_PET);
   const [pendingBankTxs, setPendingBankTxs] = useState<PendingBankTx[]>([]);
   const [bankStatus, setBankStatus] = useState<BankCaptureStatus | null>(null);
   const [bankDebugLog, setBankDebugLog] = useState<BankDebugLogEntry[]>([]);
@@ -82,6 +96,10 @@ export const App: React.FC = () => {
   const [editTx, setEditTx] = useState<Transaction | null>(null);
   const [toast, setToast] = useState<string | null>(null);
   const [updateInfo, setUpdateInfo] = useState<AppUpdateInfo | null>(null);
+  const [otaState, setOtaState] = useState<OtaDownloadState>(IDLE_OTA_STATE);
+  const [otaModalOpen, setOtaModalOpen] = useState(false);
+  const [whatsNewOnly, setWhatsNewOnly] = useState(false);
+  const otaCancelRef = React.useRef<(() => void) | null>(null);
 
   const showToast = (msg: string) => {
     setToast(msg);
@@ -97,8 +115,63 @@ export const App: React.FC = () => {
     setRecurringRules(storage.getRecurringRules());
     setInvestments(storage.getInvestments());
     setSavingsGoals(storage.getSavingsGoals());
+    setSavingsPet(storage.getSavingsPet());
     setPendingBankTxs(storage.getPendingBankTxs());
     setSettings(storage.getSettings());
+  };
+
+  const handleStartOtaDownload = async (infoOverride?: AppUpdateInfo) => {
+    const target = infoOverride || updateInfo;
+    if (!target) return;
+    if (otaState.status === 'downloading') return;
+    otaCancelRef.current?.();
+    const cancelFn = await startOtaDownload(target, (next) => {
+      setOtaState(next);
+      if (next.status === 'ready') {
+        showToast(`Đã tải xong LTMsav v${next.version}!`);
+      } else if (next.status === 'error') {
+        showToast(next.error || 'Tải cập nhật thất bại.');
+      }
+    });
+    otaCancelRef.current = cancelFn;
+  };
+
+  const handleCancelOtaDownload = async () => {
+    otaCancelRef.current?.();
+    otaCancelRef.current = null;
+    await cancelNativeOtaDownload();
+    setOtaState(IDLE_OTA_STATE);
+    showToast('Đã hủy tải bản cập nhật.');
+  };
+
+  const handleInstallOtaNow = async () => {
+    const res = await triggerOtaInstall(updateInfo?.downloadUrl);
+    if (res.message) showToast(res.message);
+  };
+
+  const handleFeedPet = (amount: number, goalId?: string) => {
+    try {
+      const { pet } = storage.feedSavingsPet(amount, goalId);
+      setSavingsPet(pet);
+      setSavingsGoals(storage.getSavingsGoals());
+      showToast(`${pet.name} đã ăn +${new Intl.NumberFormat('vi-VN').format(amount)}₫ tiết kiệm!`);
+    } catch (err: any) {
+      showToast(err?.message || 'Không thể cho linh thú ăn.');
+    }
+  };
+
+  const handleTapPet = () => {
+    const next = storage.saveSavingsPet({
+      ...savingsPet,
+      petTaps: (savingsPet.petTaps || 0) + 1,
+    });
+    setSavingsPet(next);
+  };
+
+  const handleSavePetConfig = async (nextPet: SavingsPetState) => {
+    const saved = storage.saveSavingsPet(nextPet);
+    setSavingsPet(saved);
+    await syncAllReminders(settings.reminders || { dailyEnabled: false, dailyTime: '21:00', creditDueEnabled: true, installmentDueEnabled: true }, accounts, debts, saved);
   };
 
   const refreshBankDiagnostics = async () => {
@@ -109,6 +182,9 @@ export const App: React.FC = () => {
 
   useEffect(() => {
     reload();
+    void getCachedOtaState(release.versionName).then(cached => {
+      if (cached) setOtaState(cached);
+    });
     checkAppUpdate(release.versionName).then(info => {
       if (info?.isUpdateAvailable) setUpdateInfo(info);
     });
@@ -327,7 +403,7 @@ export const App: React.FC = () => {
     const next: AppSettings = { ...settings, reminders: config };
     storage.saveSettings(next);
     setSettings(next);
-    const res = await syncAllReminders(config, accounts, debts);
+    const res = await syncAllReminders(config, accounts, debts, savingsPet);
     if (!res.permissionGranted && (config.dailyEnabled || config.creditDueEnabled || config.installmentDueEnabled)) {
       showToast('Chưa cấp quyền thông báo để hiển thị nhắc nhở.');
     } else if (Capacitor.isNativePlatform()) {
@@ -370,7 +446,12 @@ export const App: React.FC = () => {
       />
 
       <main className="lg-main">
-        <AppUpdateBanner updateInfo={updateInfo} />
+        <AppUpdateBanner
+          updateInfo={updateInfo}
+          otaState={otaState}
+          onOpenOtaModal={() => { setWhatsNewOnly(false); setOtaModalOpen(true); }}
+          onInstallNow={() => { void handleInstallOtaNow(); }}
+        />
 
         {screen === 'home' && (
           <HomeScreen
@@ -378,6 +459,8 @@ export const App: React.FC = () => {
             categories={categories}
             transactions={transactions}
             investments={investments}
+            savingsGoals={savingsGoals}
+            savingsPet={savingsPet}
             pendingBankCount={pendingCount}
             forecastMinBalance={homeForecast.minBalance}
             forecastAlertCount={homeForecast.alerts.length}
@@ -388,6 +471,8 @@ export const App: React.FC = () => {
             onSelectTx={setEditTx}
             onNavigate={setScreen}
             onOpenPending={() => { setLedgerTab('pending'); setScreen('ledger'); }}
+            onOpenPet={() => { setPlanSub('goals'); setScreen('plan'); }}
+            onQuickFeedPet={(amt) => handleFeedPet(amt)}
           />
         )}
 
@@ -503,6 +588,8 @@ export const App: React.FC = () => {
 
         {screen === 'plan' && (
           <PlanScreen
+            activeSub={planSub}
+            onSubChange={setPlanSub}
             accounts={accounts}
             categories={categories}
             transactions={transactions}
@@ -510,6 +597,7 @@ export const App: React.FC = () => {
             debts={debts}
             recurringRules={recurringRules}
             savingsGoals={savingsGoals}
+            savingsPet={savingsPet}
             settings={settings}
             onSetBudget={(catId, limit) => { storage.setBudget(catId, limit); reload(); showToast('Đã cập nhật ngân sách'); }}
             onDeleteBudget={(id) => { storage.deleteBudget(id); reload(); showToast('Đã xóa ngân sách'); }}
@@ -517,6 +605,9 @@ export const App: React.FC = () => {
             onUpsertGoal={(g) => { storage.upsertSavingsGoal(g); reload(); showToast(`Đã lưu hũ: ${g.name}`); }}
             onDepositGoal={(id, amt) => { storage.depositSavingsGoal(id, amt); reload(); showToast('Đã góp vào hũ tiết kiệm'); }}
             onDeleteGoal={(id) => { storage.deleteSavingsGoal(id); reload(); showToast('Đã xóa hũ tiết kiệm'); }}
+            onFeedPet={handleFeedPet}
+            onTapPet={handleTapPet}
+            onSavePetConfig={(p) => { void handleSavePetConfig(p); }}
             onSaveReminders={(cfg) => { void handleSaveReminders(cfg); }}
             onAddTransaction={handleAddTx}
             onToast={showToast}
@@ -530,6 +621,16 @@ export const App: React.FC = () => {
             accounts={accounts}
             transactions={transactions}
             isDark={isDark}
+            otaState={otaState}
+            onOpenOtaModal={(info) => {
+              if (info) setUpdateInfo(info);
+              setWhatsNewOnly(false);
+              setOtaModalOpen(true);
+            }}
+            onOpenWhatsNew={() => {
+              setWhatsNewOnly(true);
+              setOtaModalOpen(true);
+            }}
             onUpdateSettings={(s) => { storage.saveSettings(s); setSettings(s); }}
             onToggleTheme={toggleTheme}
             onExportBackup={handleExportBackup}
@@ -573,6 +674,22 @@ export const App: React.FC = () => {
           </div>
         </div>
       )}
+
+      <OtaUpdateModal
+        open={otaModalOpen}
+        whatsNewOnly={whatsNewOnly}
+        currentVersion={release.versionName}
+        updateInfo={updateInfo}
+        otaState={otaState}
+        onClose={() => setOtaModalOpen(false)}
+        onStartDownload={() => { void handleStartOtaDownload(); }}
+        onCancelDownload={() => { void handleCancelOtaDownload(); }}
+        onInstallNow={() => { void handleInstallOtaNow(); }}
+        onInstallLater={() => {
+          setOtaModalOpen(false);
+          showToast('Đã lưu bản cập nhật — bạn có thể cài đặt bất cứ lúc nào!');
+        }}
+      />
 
       <ConfirmationHost />
     </div>
