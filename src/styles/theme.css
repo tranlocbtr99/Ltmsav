@@ -2183,7 +2183,95 @@ html.dark .fg-pet-bubble {
   .fg-pet-orbit,
   .fg-pet-zzz,
   .fg-pet-sparkle,
-  .fg-pet-heart {
+  .fg-pet-heart,
+  .fg-pet-ribbon,
+  .fg-pet-pearl,
+  .fg-pet-cloud {
     animation: none;
   }
 }
+
+/* ==========================================================================
+   LTMsav v1.0.0.4 — Chinese 3D Ink-Wash Sanctuary (Sơn Thủy Thủy Mặc)
+   ========================================================================== */
+
+.fg-shuimo-stage {
+  position: relative;
+  padding: 13px 14px 12px;
+  overflow: hidden;
+  background: linear-gradient(180deg, #f8f4ea 0%, #ede6d6 56%, #d9e2e2 100%);
+  border-bottom: 1px solid rgba(180, 125, 30, 0.2);
+}
+html.dark .fg-shuimo-stage {
+  background: linear-gradient(180deg, #0b1320 0%, #14222c 54%, #1d3136 100%);
+  border-bottom-color: rgba(245, 210, 122, 0.18);
+}
+
+.fg-shuimo-mini {
+  background: linear-gradient(125deg, rgba(248, 244, 234, 0.92), rgba(226, 232, 228, 0.84));
+  border: 1px solid rgba(180, 125, 30, 0.26);
+  box-shadow: 0 12px 26px -14px rgba(42, 51, 66, 0.26), inset 0 1px 0 rgba(255, 255, 255, 0.85);
+}
+html.dark .fg-shuimo-mini {
+  background: linear-gradient(125deg, rgba(16, 26, 38, 0.9), rgba(26, 42, 48, 0.82));
+  border-color: rgba(245, 210, 122, 0.26);
+  box-shadow: 0 14px 30px -14px rgba(0, 0, 0, 0.55), inset 0 1px 0 rgba(255, 245, 210, 0.14);
+}
+
+.fg-shuimo-seal {
+  position: absolute;
+  left: 14px;
+  bottom: 42px;
+  width: 24px;
+  height: 24px;
+  border-radius: 5px;
+  display: grid;
+  place-items: center;
+  background: rgba(200, 52, 43, 0.88);
+  color: #fff8ee;
+  font-family: "Noto Serif", Georgia, serif;
+  font-size: 13px;
+  font-weight: 700;
+  border: 1px solid rgba(255, 248, 238, 0.65);
+  box-shadow: 0 4px 10px -4px rgba(127, 29, 29, 0.6);
+  pointer-events: none;
+  z-index: 5;
+}
+
+.fg-shuimo-bubble {
+  max-width: 92%;
+  padding: 7px 14px;
+  border-radius: 16px;
+  background: rgba(255, 252, 244, 0.92);
+  color: #2c2623;
+  font-size: 11.5px;
+  font-weight: 700;
+  text-align: center;
+  line-height: 1.38;
+  border: 1px solid rgba(180, 125, 30, 0.34);
+  box-shadow: 0 8px 20px -10px rgba(42, 51, 66, 0.24), inset 0 1px 0 rgba(255, 255, 255, 0.9);
+}
+html.dark .fg-shuimo-bubble {
+  background: rgba(15, 23, 35, 0.72);
+  color: #fef6e4;
+  border-color: rgba(245, 210, 122, 0.34);
+  backdrop-filter: blur(10px);
+}
+
+@keyframes pet-ribbon {
+  0%, 100% { transform: translateY(0) scaleX(1); }
+  50%      { transform: translateY(-4px) scaleX(1.03); }
+}
+@keyframes pet-pearl {
+  0%, 100% { transform: translateY(0); }
+  50%      { transform: translateY(-7px); }
+}
+@keyframes pet-cloud-drift {
+  0%, 100% { transform: translateX(0); }
+  50%      { transform: translateX(12px); }
+}
+
+.fg-pet-ribbon { animation: pet-ribbon 3.6s ease-in-out infinite; }
+.fg-pet-pearl  { animation: pet-pearl 2.4s ease-in-out infinite; }
+.fg-pet-cloud  { animation: pet-cloud-drift 7s ease-in-out infinite; }
+.fg-pet-ear-droop { transform-origin: 140px 96px; transform: scaleY(0.92); }

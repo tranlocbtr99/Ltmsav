@@ -7,6 +7,17 @@ export interface ChangelogEntry {
 
 export const APP_CHANGELOG: ChangelogEntry[] = [
   {
+    version: '1.0.0.4',
+    date: '2026-12-25',
+    title: 'Linh Thú Thủy Mặc 3D Trung Hoa (Guofeng Edition)',
+    highlights: [
+      'Thiết kế lại toàn bộ Linh thú theo phong cách Thủy Mặc 3D Trung Hoa tinh xảo với hiệu ứng gốm ngọc 3D, vòng mực loang, đài sen vân khí và dải lụa tiên.',
+      'Bạch Hồ Thủy Mặc tiến hóa từ 1 đuôi lên Cửu Vĩ (9 đuôi) kèm dấu hoa điền chu sa, ngọc bội tua vàng và phượng quan hoàng kim.',
+      'Thanh Long Vân Ngọc với sừng ngọc bích, bờm mây thủy mặc, râu rồng uốn lượn, Long Châu phát sáng và đôi cánh tiên ở cấp tối đa.',
+      'Sảnh nuôi Sơn Thủy có núi mây 3 lớp, cành mai đỏ, trăng vàng và ấn triện chu sa tương thích cả nền sáng giấy Tuyên lẫn nền tối ngọc mực.',
+    ],
+  },
+  {
     version: '1.0.0.3',
     date: '2026-12-25',
     title: 'OTA Tải & Cài đặt trong app · Sửa nháp AI · Linh thú Tiết kiệm',

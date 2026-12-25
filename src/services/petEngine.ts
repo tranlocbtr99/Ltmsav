@@ -12,11 +12,11 @@ export interface PetStageDef {
 }
 
 export const PET_STAGES: PetStageDef[] = [
-  { id: 'egg', level: 1, title: 'Trứng Linh Ngọc', minSavingsVnd: 0, tagline: 'Ủ ấm bằng tiết kiệm để nở nhé!' },
-  { id: 'baby', level: 2, title: 'Bé Mầm Xinh', minSavingsVnd: 500_000, tagline: 'Bập bẹ lớn lên mỗi ngày cùng bạn' },
-  { id: 'teen', level: 3, title: 'Linh Hồ Mây', minSavingsVnd: 2_000_000, tagline: 'Quàng khăn lấp lánh, đầy năng lượng' },
-  { id: 'adult', level: 4, title: 'Linh Thú Hoàng Kim', minSavingsVnd: 10_000_000, tagline: 'Đội vương miện thịnh vượng' },
-  { id: 'legend', level: 5, title: 'Thần Thú Thịnh Vượng', minSavingsVnd: 50_000_000, tagline: 'Cực phẩm linh thú tài lộc' },
+  { id: 'egg', level: 1, title: 'Linh Noãn Thủy Mặc', minSavingsVnd: 0, tagline: 'Ủ ấm linh khí tiết kiệm để phá kén' },
+  { id: 'baby', level: 2, title: 'Tiểu Linh Thú', minSavingsVnd: 500_000, tagline: 'Bé linh thú ngọc bích lớn lên từng ngày' },
+  { id: 'teen', level: 3, title: 'Linh Thú Thanh Vân', minSavingsVnd: 2_000_000, tagline: 'Đeo ngọc bội chu sa, vân khí lượn quanh' },
+  { id: 'adult', level: 4, title: 'Kim Linh Ngọc Thú', minSavingsVnd: 10_000_000, tagline: 'Đội kim quan phỉ thúy, dải lụa tiên bay' },
+  { id: 'legend', level: 5, title: 'Thần Thú Thái Hòa', minSavingsVnd: 50_000_000, tagline: 'Cửu vĩ / Cánh ngọc thủy mặc, chiêu tài thịnh vượng' },
 ];
 
 export const DEFAULT_SAVINGS_PET: SavingsPetState = {

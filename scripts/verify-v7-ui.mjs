@@ -239,10 +239,24 @@ try {
   await page.waitForTimeout(250);
   await page.screenshot({ animations: 'disabled', path: 'ui-proof/v7/reports-bloom.png' });
 
-  // 6. Savings Spirit Pet habitat: pet tap + feed + screenshot
+  // 6. 3D Chinese Ink-Wash Spirit Pet habitat: light + dark + Thanh Long Vân Ngọc dragon species
   await nav.getByRole('button', { name: /Kế hoạch/ }).click();
   await page.getByRole('group', { name: 'Phân mục kế hoạch' }).getByRole('button', { name: /Hũ \(1\)/ }).click();
   await page.getByRole('button', { name: /Vuốt ve linh thú Mochi/ }).waitFor();
+  await page.screenshot({ animations: 'disabled', path: 'ui-proof/v7/pet-shuimo-light.png' });
+  await page.evaluate(() => document.documentElement.classList.add('dark'));
+  await page.waitForTimeout(200);
+  await page.screenshot({ animations: 'disabled', path: 'ui-proof/v7/pet-shuimo-dark.png' });
+  await page.evaluate(() => document.documentElement.classList.remove('dark'));
+  await page.getByRole('button', { name: 'Cài đặt linh thú' }).click();
+  await page.getByRole('button', { name: /Thanh Long Vân Ngọc/ }).click();
+  await page.getByRole('button', { name: 'Lưu cài đặt linh thú' }).click();
+  await page.waitForTimeout(250);
+  await page.screenshot({ animations: 'disabled', path: 'ui-proof/v7/pet-dragon-shuimo.png' });
+  await page.getByRole('button', { name: 'Cài đặt linh thú' }).click();
+  await page.getByRole('button', { name: /Bạch Hồ Thủy Mặc/ }).click();
+  await page.getByRole('button', { name: 'Lưu cài đặt linh thú' }).click();
+  await page.waitForTimeout(200);
   await page.getByRole('button', { name: /Vuốt ve linh thú Mochi/ }).click();
   await page.waitForTimeout(250);
   await page.screenshot({ animations: 'disabled', path: 'ui-proof/v7/pet-habitat.png' });
