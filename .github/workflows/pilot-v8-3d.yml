@@ -1,10 +1,6 @@
 name: Generate TripoSR CPU All 16 GLBs (v1.0.0.8)
 on:
   workflow_dispatch:
-  push:
-    branches: [feat/ltmsav-v7-upgrade]
-    paths:
-      - '.github/workflows/pilot-v8-3d.yml'
 permissions:
   contents: read
 jobs:

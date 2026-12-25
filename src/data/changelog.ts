@@ -7,6 +7,16 @@ export interface ChangelogEntry {
 
 export const APP_CHANGELOG: ChangelogEntry[] = [
   {
+    version: '1.0.0.8',
+    date: '2026-12-26',
+    title: 'Đầy Đủ 16/16 Linh Thú 3D Khối Kín Xoay 360° (TripoSR AI + InstantMesh)',
+    highlights: [
+      'Nâng cấp trọn bộ cả 16 cấp tiến hóa (Cửu Vĩ Lv.1→Lv.8 và Bạch Long Lv.1→Lv.8) lên mô hình 3D (.glb) khối kín watertight dựng bằng AI 3D, xoay tự do 360° mặc định.',
+      'Chuyển đổi mượt mà giữa 3 chế độ xem: 360° (.glb AI), 3D (Relief sắc nét), và 2D (Tranh Thủy Mặc gốc).',
+      'Giữ trọn hỗ trợ nhập mô hình .glb tùy chỉnh ngoại tuyến theo từng cấp và ánh sáng PBR IBL dịu mắt.',
+    ],
+  },
+  {
     version: '1.0.0.7',
     date: '2026-12-25',
     title: 'Linh Thú 3D Thủy Mặc Trung Thực · Nghiêng 3D Relief & Xoay 360° (.glb)',

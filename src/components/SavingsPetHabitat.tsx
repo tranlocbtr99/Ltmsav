@@ -60,7 +60,7 @@ export const SavingsPetHabitat: React.FC<SavingsPetHabitatProps> = ({
   onSavePetConfig,
   onToast,
 }) => {
-  const [viewMode, setViewMode] = useState<'relief' | 'glb' | '2d'>('relief');
+  const [viewMode, setViewMode] = useState<'relief' | 'glb' | '2d'>('glb');
   const [bouncing, setBouncing] = useState(false);
   const [hearts, setHearts] = useState<number[]>([]);
   const [customBubble, setCustomBubble] = useState<string | null>(null);

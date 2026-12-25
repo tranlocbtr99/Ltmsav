@@ -316,7 +316,7 @@ export const SavingsPet3DViewer: React.FC<SavingsPet3DViewerProps> = ({
 
     renderer.outputColorSpace = THREE.SRGBColorSpace;
     renderer.toneMapping = THREE.ACESFilmicToneMapping;
-    renderer.toneMappingExposure = viewMode === 'relief' ? 1.0 : 0.82;
+    renderer.toneMappingExposure = viewMode === 'relief' ? 1.0 : 0.96;
     renderer.setClearColor(0x000000, 0);
     renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 2));
 
@@ -650,16 +650,16 @@ export const SavingsPet3DViewer: React.FC<SavingsPet3DViewerProps> = ({
                 const r = Math.min(1, Math.max(0, colAttr.getX(i)));
                 const g = Math.min(1, Math.max(0, colAttr.getY(i)));
                 const b = Math.min(1, Math.max(0, colAttr.getZ(i)));
-                colAttr.setXYZ(i, Math.pow(r, 1.35), Math.pow(g, 1.35), Math.pow(b, 1.35));
+                colAttr.setXYZ(i, Math.pow(r, 1.15), Math.pow(g, 1.15), Math.pow(b, 1.15));
               }
               colAttr.needsUpdate = true;
               for (const oldM of origMats) oldM?.dispose();
               obj.material = new THREE.MeshStandardMaterial({
                 color: 0xffffff,
                 vertexColors: true,
-                roughness: 0.68,
+                roughness: 0.62,
                 metalness: 0.02,
-                envMapIntensity: 0.36,
+                envMapIntensity: 0.52,
                 side: THREE.DoubleSide,
               });
             } else {
@@ -804,7 +804,7 @@ export const SavingsPet3DViewer: React.FC<SavingsPet3DViewerProps> = ({
 
       if (curMood === 'starving') {
         timeScale = 0.72;
-        if (viewMode === 'glb') renderer.toneMappingExposure = 0.68;
+        if (viewMode === 'glb') renderer.toneMappingExposure = 0.76;
         if (reliefFrontMat) reliefFrontMat.color.setHex(0xb8bec9);
         if (reliefBackMat) reliefBackMat.color.setHex(0x888f9b);
         rimLight.color.setHex(0x94a3b8);
@@ -814,7 +814,7 @@ export const SavingsPet3DViewer: React.FC<SavingsPet3DViewerProps> = ({
         pivot.position.x = Math.sin(totalTime * 28) * 0.018;
       } else if (curMood === 'hungry') {
         timeScale = 0.88;
-        if (viewMode === 'glb') renderer.toneMappingExposure = 0.78;
+        if (viewMode === 'glb') renderer.toneMappingExposure = 0.88;
         if (reliefFrontMat) reliefFrontMat.color.setHex(0xf0ece6);
         if (reliefBackMat) reliefBackMat.color.setHex(0xb8bcc6);
         rimLight.color.setHex(isFox ? 0xf2a6b7 : 0x7ab8d9);
@@ -824,7 +824,7 @@ export const SavingsPet3DViewer: React.FC<SavingsPet3DViewerProps> = ({
         pivot.position.x = 0;
       } else if (curMood === 'sleeping') {
         timeScale = 0.45;
-        if (viewMode === 'glb') renderer.toneMappingExposure = 0.64;
+        if (viewMode === 'glb') renderer.toneMappingExposure = 0.72;
         if (reliefFrontMat) reliefFrontMat.color.setHex(0xa8b0c9);
         if (reliefBackMat) reliefBackMat.color.setHex(0x7c849d);
         rimLight.color.setHex(0xa5b4fc);
@@ -835,7 +835,7 @@ export const SavingsPet3DViewer: React.FC<SavingsPet3DViewerProps> = ({
       } else if (curMood === 'ecstatic') {
         timeScale = 1.28;
         const pulse = Math.sin(totalTime * 3.8) * 0.08;
-        if (viewMode === 'glb') renderer.toneMappingExposure = 0.96 + pulse * 0.35;
+        if (viewMode === 'glb') renderer.toneMappingExposure = 1.06 + pulse * 0.35;
         if (reliefFrontMat) reliefFrontMat.color.setHex(0xfffaf0);
         if (reliefBackMat) reliefBackMat.color.setHex(0xd6d2c8);
         rimLight.color.setHex(0xfde68a);
@@ -845,7 +845,7 @@ export const SavingsPet3DViewer: React.FC<SavingsPet3DViewerProps> = ({
         pivot.position.x = 0;
       } else {
         timeScale = 1.0;
-        if (viewMode === 'glb') renderer.toneMappingExposure = 0.82;
+        if (viewMode === 'glb') renderer.toneMappingExposure = 0.96;
         if (reliefFrontMat) reliefFrontMat.color.setHex(0xffffff);
         if (reliefBackMat) reliefBackMat.color.setHex(0xc8cdd6);
         rimLight.color.setHex(isFox ? 0xffb7c9 : 0x7ad6f5);

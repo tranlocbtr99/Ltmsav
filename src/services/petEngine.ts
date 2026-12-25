@@ -16,8 +16,6 @@ export interface PetStageDef {
   heroBackdropSrc: string;
 }
 
-const BUILTIN_GLB_STAGES = new Set<string>(['fox-lv3', 'fox-lv4', 'fox-lv8']);
-
 const STAGE_THRESHOLDS: { id: PetStageId; level: number; minSavingsVnd: number }[] = [
   { id: 'lv1', level: 1, minSavingsVnd: 0 },
   { id: 'lv2', level: 2, minSavingsVnd: 300_000 },
@@ -64,7 +62,7 @@ export function getPetStagesForSpecies(species: SavingsPetSpecies): PetStageDef[
     imageSrc: `/art/pet/${prefix}-lv${t.level}.jpg`,
     cutoutSrc: `/art/pet/cutout/${prefix}-lv${t.level}.png`,
     modelSrc: `/models/pet/${prefix}-lv${t.level}.glb`,
-    hasBuiltInGlb: BUILTIN_GLB_STAGES.has(`${prefix}-lv${t.level}`),
+    hasBuiltInGlb: true,
     heroBackdropSrc,
   }));
 }
