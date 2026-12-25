@@ -22,6 +22,7 @@ import {
   DebtOrLoan,
   InvestmentHolding,
   RecurringRule,
+  SavingsGoal,
   Transaction,
 } from '../types';
 import { processAiMessage } from '../services/aiParser';
@@ -30,6 +31,7 @@ import { simulatePurchase } from '../services/simulationEngine';
 import { compressImageFileToBase64, scanReceiptImage } from '../services/receiptScanner';
 import { isVoiceSupported, startVoiceRecognition } from '../services/voiceInput';
 import { GlassButton, GlassPanel, GlassTabs, formatVnd } from '../ui/glass';
+import { AiMascotHeader } from '../ui/Artwork';
 import { MarkdownText } from '../ui/MarkdownText';
 
 const CHAT_STORAGE_KEY = 'ltmsav_ai_chat_history';
@@ -71,6 +73,7 @@ interface AiScreenProps {
   budgets: Budget[];
   investments?: InvestmentHolding[];
   recurringRules: RecurringRule[];
+  savingsGoals?: SavingsGoal[];
   settings: AppSettings;
   incomingReceipt?: { imageBase64: string; mimeType: string } | null;
   onConsumeIncomingReceipt?: () => void;
@@ -93,6 +96,7 @@ export const AiScreen: React.FC<AiScreenProps> = ({
   budgets,
   investments,
   recurringRules,
+  savingsGoals,
   settings,
   incomingReceipt,
   onConsumeIncomingReceipt,
@@ -347,6 +351,7 @@ export const AiScreen: React.FC<AiScreenProps> = ({
         transactions,
         investments,
         recurringRules,
+        savingsGoals,
         history,
         previousUsedFinancialContext,
       });
@@ -470,6 +475,9 @@ export const AiScreen: React.FC<AiScreenProps> = ({
 
       {sub === 'chat' ? (
         <div className="space-y-3">
+          {/* AI Studio Mascot Hero */}
+          <AiMascotHeader providerBadge={providerBadge} />
+
           {/* Quick prompt chips */}
           <div className="lg-carousel">
             {QUICK_PROMPTS.map(q => (

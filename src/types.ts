@@ -223,6 +223,7 @@ export interface PendingBankApproveOptions {
   accountId: string;
   categoryId: string;
   syncBalance: boolean;
+  type?: 'expense' | 'income';
 }
 
 export interface CloudAccountProfile {

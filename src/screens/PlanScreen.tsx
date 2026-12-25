@@ -1,5 +1,5 @@
 import React, { useMemo, useState } from 'react';
-import { Plus, Trash2, CalendarClock, Sparkles, AlertTriangle, Wallet, CheckCircle2, PiggyBank, BellRing } from 'lucide-react';
+import { Plus, Trash2, CalendarClock, Sparkles, AlertTriangle, CheckCircle2, BellRing } from 'lucide-react';
 import { Account, AppSettings, Budget, Category, DebtOrLoan, LocalReminderConfig, RecurringRule, SavingsGoal, Transaction } from '../types';
 import { DEFAULT_REMINDER_CONFIG } from '../services/reminderManager';
 import { evaluateSmartBudget } from '../services/smartBudget';
@@ -8,6 +8,7 @@ import { generateCashflowForecast } from '../services/forecastEngine';
 import { dueDates, occurrenceNote } from '../services/recurrence';
 import { SmartBudgetPanel } from '../components/SmartBudgetPanel';
 import { EmptyState, GlassButton, GlassPanel, GlassTabs, Row, Sheet, formatCompact, formatVnd } from '../ui/glass';
+import { EditorialBanner, IllustratedEmptyState, ScenicPotCard } from '../ui/Artwork';
 
 const WEEKDAY_LABELS = ['CN', 'T2', 'T3', 'T4', 'T5', 'T6', 'T7'];
 
@@ -262,6 +263,13 @@ export const PlanScreen: React.FC<PlanScreenProps> = ({
 
       {sub === 'budgets' && (
         <div className="space-y-3">
+          <EditorialBanner
+            imageSrc="/illustrations/budget-banner-bg.svg"
+            eyebrow="Kiểm soát thông minh"
+            title="Ngân sách theo danh mục"
+            subtitle="Theo dõi tốc độ chi tiêu hàng ngày và cảnh báo sớm khi sắp vượt trần."
+            accent="linear-gradient(135deg, #0f4fb8, #1e3a8a)"
+          />
           <SmartBudgetPanel
             budgets={budgets}
             categories={categories}
@@ -271,8 +279,8 @@ export const PlanScreen: React.FC<PlanScreenProps> = ({
           />
 
           {budgetMetrics.length === 0 ? (
-            <EmptyState
-              icon={<Wallet size={20} />}
+            <IllustratedEmptyState
+              imageSrc="/illustrations/empty-budgets.svg"
               title="Chưa thiết lập ngân sách tháng"
               description="Đặt hạn mức theo danh mục để AI theo dõi tốc độ chi tiêu."
               action={<GlassButton variant="primary" size="sm" onClick={() => setAddBudgetOpen(true)}>Tạo ngân sách</GlassButton>}
@@ -315,70 +323,27 @@ export const PlanScreen: React.FC<PlanScreenProps> = ({
       {sub === 'goals' && (
         <div className="space-y-3">
           {savingsGoals.length === 0 ? (
-            <EmptyState
-              icon={<PiggyBank size={20} />}
+            <IllustratedEmptyState
+              imageSrc="/illustrations/empty-budgets.svg"
               title="Chưa có hũ tiết kiệm nào"
               description="Tạo mục tiêu (quỹ dự phòng, mua laptop, du lịch...) để theo dõi tiến độ trực quan."
               action={<GlassButton variant="primary" size="sm" onClick={() => setAddGoalOpen(true)}>Tạo hũ tiết kiệm</GlassButton>}
             />
           ) : (
-            <div className="space-y-2.5">
-              {savingsGoals.map(g => {
-                const pct = Math.min(100, Math.round((g.currentAmount / Math.max(1, g.targetAmount)) * 100));
-                const remaining = Math.max(0, g.targetAmount - g.currentAmount);
-                let monthlyHint = '';
-                if (g.deadline && remaining > 0) {
-                  const days = Math.max(1, Math.ceil((Date.parse(g.deadline) - Date.now()) / 86_400_000));
-                  const months = Math.max(1, days / 30);
-                  monthlyHint = `Gợi ý ~${formatCompact(Math.ceil(remaining / months))}/tháng`;
-                }
-                return (
-                  <GlassPanel key={g.id} padded className="space-y-2.5">
-                    <div className="flex items-start justify-between gap-2">
-                      <div className="min-w-0">
-                        <div className="flex items-center gap-2">
-                          <span
-                            className="w-7 h-7 rounded-xl inline-flex items-center justify-center shrink-0"
-                            style={{ background: `${g.color}22`, color: g.color }}
-                          >
-                            <PiggyBank size={15} />
-                          </span>
-                          <span className="text-[14.5px] font-bold text-[var(--fg)] truncate">{g.name}</span>
-                        </div>
-                        {(g.deadline || monthlyHint) && (
-                          <p className="text-[11.5px] text-[var(--fg-muted)] mt-1 tabular-nums">
-                            {g.deadline ? `Hạn: ${g.deadline}` : ''}{g.deadline && monthlyHint ? ' · ' : ''}{monthlyHint}
-                          </p>
-                        )}
-                      </div>
-                      <span className="text-[14px] font-extrabold tabular-nums shrink-0" style={{ color: g.color }}>
-                        {pct}%
-                      </span>
-                    </div>
-                    <div className="fg-pot-bar">
-                      <div className="fg-pot-fill" style={{ width: `${Math.max(pct > 0 ? 4 : 0, pct)}%`, background: g.color }} />
-                    </div>
-                    <div className="flex items-center justify-between gap-2 text-[12px] tabular-nums">
-                      <span className="text-[var(--fg-muted)]">
-                        <strong className="text-[var(--fg)]">{formatVnd(g.currentAmount)}</strong> / {formatVnd(g.targetAmount)}
-                      </span>
-                      <div className="flex items-center gap-1.5">
-                        <GlassButton size="sm" variant="primary" onClick={() => { setDepositGoal(g); setDepositAmt(''); }}>
-                          + Góp
-                        </GlassButton>
-                        <button
-                          type="button"
-                          onClick={() => onDeleteGoal(g.id)}
-                          aria-label={`Xóa hũ ${g.name}`}
-                          className="w-8 h-8 rounded-full bg-rose-500/10 flex items-center justify-center text-[var(--expense)]"
-                        >
-                          <Trash2 size={13} />
-                        </button>
-                      </div>
-                    </div>
-                  </GlassPanel>
-                );
-              })}
+            <div className="space-y-3">
+              {savingsGoals.map((g, idx) => (
+                <ScenicPotCard
+                  key={g.id}
+                  index={idx}
+                  name={g.name}
+                  currentAmount={g.currentAmount}
+                  targetAmount={g.targetAmount}
+                  deadline={g.deadline}
+                  color={g.color}
+                  onDeposit={() => { setDepositGoal(g); setDepositAmt(''); }}
+                  onDelete={() => onDeleteGoal(g.id)}
+                />
+              ))}
             </div>
           )}
         </div>
@@ -386,6 +351,13 @@ export const PlanScreen: React.FC<PlanScreenProps> = ({
 
       {sub === 'recurring' && (
         <div className="space-y-3">
+          <EditorialBanner
+            imageSrc="/illustrations/installment-pattern.svg"
+            eyebrow="Tự động hóa 0₫"
+            title="Lịch định kỳ & Nhắc nhở"
+            subtitle="Đặt nhắc ghi chép cuối ngày, chốt sao kê thẻ tín dụng và kỳ trả góp ngay trên máy."
+            accent="linear-gradient(135deg, #4c1d95, #1e3a8a)"
+          />
           {/* Local Reminders Panel (offline AlarmManager on Android) */}
           <GlassPanel padded className="space-y-2.5">
             <div className="flex items-center gap-2">

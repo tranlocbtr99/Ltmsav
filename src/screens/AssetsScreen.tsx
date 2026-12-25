@@ -21,7 +21,8 @@ import { summarizePortfolio } from '../services/portfolioCalc';
 import { compareDebtStrategies, computeCreditCardUtilization } from '../services/debtOptimizer';
 import { InvestmentsPanel } from '../components/InvestmentsPanel';
 import { confirmAction } from '../components/Confirmation';
-import { EmptyState, GlassButton, GlassPanel, GlassTabs, Sheet, formatCompact, formatVnd } from '../ui/glass';
+import { GlassButton, GlassPanel, GlassTabs, Sheet, formatCompact, formatVnd } from '../ui/glass';
+import { CardEmvChip, EditorialBanner, IllustratedEmptyState } from '../ui/Artwork';
 
 interface AssetsScreenProps {
   accounts: Account[];
@@ -305,22 +306,26 @@ export const AssetsScreen: React.FC<AssetsScreenProps> = ({
                       className="fg-lustre-flip w-full h-full text-left text-white"
                       style={{ zIndex: 4, ['--flip' as any]: cardFlipped ? 1 : 0 }}
                     >
-                      <div className="fg-lustre-face" style={{ background: cardGrads[currentAcc.type] || cardGrads.bank }}>
-                        <div className="flex items-center justify-between gap-2">
-                          <span className="inline-flex items-center gap-1.5 text-[11.5px] font-semibold uppercase tracking-wider text-white/90">
-                            <AccIcon type={currentAcc.type} /> {ACC_LABEL[currentAcc.type]}
-                          </span>
-                          <span className="inline-flex items-center gap-1 text-[10.5px] font-semibold text-white/80">
+                      <div className="fg-lustre-face overflow-hidden" style={{ background: cardGrads[currentAcc.type] || cardGrads.bank }}>
+                        <img
+                          src="/illustrations/card-mesh-pattern.svg"
+                          alt=""
+                          aria-hidden="true"
+                          className="absolute inset-0 w-full h-full object-cover opacity-30 mix-blend-screen pointer-events-none"
+                        />
+                        <div className="relative z-10 flex items-center justify-between gap-2">
+                          <CardEmvChip className="h-5" />
+                          <span className="inline-flex items-center gap-1 text-[10.5px] font-semibold text-white/85">
                             <Rotate3D size={14} /> Chạm để lật
                           </span>
                         </div>
-                        <div>
-                          <p className="text-[13px] font-semibold text-white/90 truncate">{currentAcc.name}</p>
+                        <div className="relative z-10">
+                          <p className="text-[12.5px] font-semibold text-white/90 truncate">{currentAcc.name} · {ACC_LABEL[currentAcc.type]}</p>
                           <p className="text-[26px] font-extrabold tracking-tight tabular-nums mt-0.5 truncate">
                             {formatVnd(currentAcc.balance, assetsHidden)}
                           </p>
                         </div>
-                        <div className="flex items-center justify-between text-[11px] font-medium text-white/85 tabular-nums">
+                        <div className="relative z-10 flex items-center justify-between text-[11px] font-medium text-white/85 tabular-nums">
                           <span>{currentAcc.bankName || currentAcc.currency || 'VND'}</span>
                           <span>{currentAcc.accountNumber ? `•••• ${currentAcc.accountNumber.slice(-4)}` : `${safeIdx + 1}/${activeAccounts.length}`}</span>
                         </div>
@@ -392,9 +397,10 @@ export const AssetsScreen: React.FC<AssetsScreenProps> = ({
           )}
 
           {activeAccounts.length === 0 ? (
-            <EmptyState
-              icon={<Wallet size={20} />}
+            <IllustratedEmptyState
+              imageSrc="/illustrations/payment-banner.svg"
               title="Chưa có ví hoặc tài khoản"
+              description="Thêm ví tiền mặt, ngân hàng hoặc thẻ tín dụng để bắt đầu quản lý tài sản."
               action={<GlassButton variant="primary" size="sm" onClick={() => setAddAccOpen(true)}>Tạo tài khoản đầu tiên</GlassButton>}
             />
           ) : (
@@ -467,6 +473,20 @@ export const AssetsScreen: React.FC<AssetsScreenProps> = ({
 
       {sub === 'debts' && (
         <div className="space-y-3">
+          <div className="grid grid-cols-2 gap-2">
+            <EditorialBanner
+              imageSrc="/illustrations/debt-banner.svg"
+              eyebrow="Nghĩa vụ"
+              title="Sổ nợ"
+              accent="linear-gradient(135deg, #881337, #e11d48)"
+            />
+            <EditorialBanner
+              imageSrc="/illustrations/loan-banner.svg"
+              eyebrow="Phải thu"
+              title="Cho vay"
+              accent="linear-gradient(135deg, #065f46, #059669)"
+            />
+          </div>
           {debtCompare.interestSavedByAvalancheVnd > 0 && (
             <GlassPanel padded>
               <p className="text-[12.5px] font-bold text-[var(--accent)]">Chiến lược trả nợ tối ưu (Avalanche)</p>
@@ -476,9 +496,10 @@ export const AssetsScreen: React.FC<AssetsScreenProps> = ({
             </GlassPanel>
           )}
           {activeDebts.length === 0 ? (
-            <EmptyState
-              icon={<CreditCard size={20} />}
+            <IllustratedEmptyState
+              imageSrc="/illustrations/empty-debts.svg"
               title="Không có khoản nợ hay cho vay nào"
+              description="Ghi lại khoản vay, thẻ tín dụng hoặc mua trả góp để LTMsav đưa vào dự báo dòng tiền."
               action={<GlassButton variant="primary" size="sm" onClick={() => setAddDebtOpen(true)}>Ghi nhận nợ / cho vay</GlassButton>}
             />
           ) : (

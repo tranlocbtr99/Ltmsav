@@ -13,6 +13,7 @@ import {
   MessageSquareText,
   ChevronDown,
   ChevronUp,
+  ArrowLeftRight,
 } from 'lucide-react';
 import {
   Account,
@@ -22,7 +23,8 @@ import {
   PendingBankApproveOptions,
   PendingBankTx,
 } from '../types';
-import { EmptyState, GlassButton, GlassPanel, formatVnd } from '../ui/glass';
+import { GlassButton, GlassPanel, formatVnd } from '../ui/glass';
+import { IllustratedEmptyState } from '../ui/Artwork';
 
 interface PendingInboxPanelProps {
   items: PendingBankTx[];
@@ -66,6 +68,7 @@ export const PendingInboxPanel: React.FC<PendingInboxPanelProps> = ({
 
   const [selectedAccounts, setSelectedAccounts] = useState<Record<string, string>>({});
   const [selectedCategories, setSelectedCategories] = useState<Record<string, string>>({});
+  const [selectedTypes, setSelectedTypes] = useState<Record<string, 'expense' | 'income'>>({});
   const [stampedMap, setStampedMap] = useState<Record<string, 'approved' | 'ignored'>>({});
   const [debugOpen, setDebugOpen] = useState(false);
 
@@ -82,22 +85,38 @@ export const PendingInboxPanel: React.FC<PendingInboxPanelProps> = ({
 
   const StatusIcon = statusBadge.icon;
 
+  const resolveType = (item: PendingBankTx): 'expense' | 'income' =>
+    selectedTypes[item.id] || item.type;
+
   const resolveAccountId = (item: PendingBankTx) =>
     selectedAccounts[item.id] || item.matchedAccountId || activeAccounts[0]?.id || '';
 
-  const resolveCategoryId = (item: PendingBankTx) =>
-    selectedCategories[item.id] ||
-    item.suggestedCategoryId ||
-    categories.find(c => c.type === item.type)?.id ||
-    categories[0]?.id ||
-    '';
+  const resolveCategoryId = (item: PendingBankTx) => {
+    const effType = resolveType(item);
+    const chosen = selectedCategories[item.id];
+    if (chosen && categories.some(c => c.id === chosen && c.type === effType)) return chosen;
+    if (item.suggestedCategoryId && categories.some(c => c.id === item.suggestedCategoryId && c.type === effType)) {
+      return item.suggestedCategoryId;
+    }
+    return categories.find(c => c.type === effType)?.id || categories[0]?.id || '';
+  };
+
+  const toggleDirection = (item: PendingBankTx) => {
+    const nextType: 'expense' | 'income' = resolveType(item) === 'income' ? 'expense' : 'income';
+    setSelectedTypes(prev => ({ ...prev, [item.id]: nextType }));
+    const matchingCat = categories.find(c => c.type === nextType)?.id;
+    if (matchingCat) {
+      setSelectedCategories(prev => ({ ...prev, [item.id]: matchingCat }));
+    }
+  };
 
   const triggerApprove = (item: PendingBankTx, syncBalance: boolean) => {
     const accountId = resolveAccountId(item);
     const categoryId = resolveCategoryId(item);
+    const type = resolveType(item);
     setStampedMap(prev => ({ ...prev, [item.id]: 'approved' }));
     window.setTimeout(() => {
-      onApprove(item, { accountId, categoryId, syncBalance });
+      onApprove(item, { accountId, categoryId, syncBalance, type });
     }, 180);
   };
 
@@ -177,21 +196,22 @@ export const PendingInboxPanel: React.FC<PendingInboxPanelProps> = ({
         )}
       </GlassPanel>
 
-      {/* ExpenseInbox Ticket Queue */}
+      {/* ExpenseInbox Perforated Paper Ticket Queue */}
       {pending.length === 0 ? (
-        <EmptyState
-          icon={<BellRing size={20} />}
+        <IllustratedEmptyState
+          imageSrc="/illustrations/payment-banner.svg"
           title="Không có biến động chờ duyệt"
-          description="Khi có thông báo +/- hoặc nhận/thanh toán từ ngân hàng, thẻ duyệt kiểu vé sẽ xuất hiện tại đây."
+          description="Khi có thông báo +/- hoặc nhận/thanh toán từ ngân hàng, phiếu duyệt có thể đổi Thu/Chi & khớp số dư sẽ hiện ở đây."
         />
       ) : (
-        <div className="space-y-2.5">
+        <div className="space-y-3">
           {pending.map(item => {
-            const isIncome = item.type === 'income';
+            const effType = resolveType(item);
+            const isIncome = effType === 'income';
             const accId = resolveAccountId(item);
             const catId = resolveCategoryId(item);
             const matchedAcc = activeAccounts.find(a => a.id === accId);
-            const filteredCats = categories.filter(c => c.type === item.type);
+            const filteredCats = categories.filter(c => c.type === effType);
             const catOptions = filteredCats.length > 0 ? filteredCats : categories;
             const stamp = stampedMap[item.id];
             const hasBalanceDiff =
@@ -200,81 +220,97 @@ export const PendingInboxPanel: React.FC<PendingInboxPanelProps> = ({
               (!matchedAcc || matchedAcc.balance !== item.balanceAfter);
 
             return (
-              <GlassPanel
+              <div
                 key={item.id}
-                padded
-                className="fg-ticket space-y-2.5"
+                className="fg-paper-ticket"
                 data-stamped={Boolean(stamp) || undefined}
               >
-                <div className="flex items-start justify-between gap-2.5">
-                  <div className="min-w-0 flex-1">
-                    <div className="flex items-center gap-1.5 flex-wrap">
-                      <span className="text-[13.5px] font-bold text-[var(--fg)]">{item.bankLabel}</span>
-                      {item.possibleDuplicateTxId && (
-                        <span
-                          className="text-[10.5px] font-semibold px-2 py-0.5 rounded-full inline-flex items-center gap-1"
-                          style={{ background: 'rgba(217, 119, 6, 0.14)', color: 'var(--warning)' }}
+                <div className="p-4 space-y-2.5">
+                  <div className="flex items-start justify-between gap-2.5">
+                    <div className="min-w-0 flex-1">
+                      <div className="flex items-center gap-1.5 flex-wrap">
+                        <span className="text-[13.5px] font-bold text-[var(--fg)]">{item.bankLabel}</span>
+                        <button
+                          type="button"
+                          onClick={() => toggleDirection(item)}
+                          aria-label={`Đổi loại Thu hoặc Chi cho ${item.bankLabel}`}
+                          className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-[10.5px] font-extrabold fg-press border"
+                          style={{
+                            color: isIncome ? 'var(--income)' : 'var(--expense)',
+                            borderColor: isIncome ? 'rgba(5,150,105,0.35)' : 'rgba(225,29,72,0.35)',
+                            background: isIncome ? 'rgba(5,150,105,0.12)' : 'rgba(225,29,72,0.12)',
+                          }}
                         >
-                          <AlertTriangle className="w-3 h-3" /> Có thể trùng
+                          <ArrowLeftRight className="w-2.5 h-2.5" />
+                          {isIncome ? 'Thu vào' : 'Chi ra'}
+                        </button>
+                        {item.possibleDuplicateTxId && (
+                          <span
+                            className="text-[10.5px] font-semibold px-2 py-0.5 rounded-full inline-flex items-center gap-1"
+                            style={{ background: 'rgba(217, 119, 6, 0.14)', color: 'var(--warning)' }}
+                          >
+                            <AlertTriangle className="w-3 h-3" /> Có thể trùng
+                          </span>
+                        )}
+                        {stamp && (
+                          <span
+                            className="fg-seal"
+                            style={{ color: stamp === 'approved' ? 'var(--income)' : 'var(--expense)' }}
+                          >
+                            {stamp === 'approved' ? 'Đã duyệt' : 'Bỏ qua'}
+                          </span>
+                        )}
+                      </div>
+                      <p className="text-[12.5px] text-[var(--fg)] mt-1 leading-snug">{item.description}</p>
+                      <div className="flex flex-wrap items-center gap-1.5 mt-1.5">
+                        {typeof item.balanceAfter === 'number' && item.balanceAfter > 0 && (
+                          <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-[11px] font-semibold tabular-nums bg-[var(--glass-control)] border border-[var(--glass-border-outer)] text-[var(--accent)]">
+                            <Scale className="w-3 h-3" /> Số dư sau GD: {formatVnd(item.balanceAfter)}
+                          </span>
+                        )}
+                        <span className="text-[10.5px] text-[var(--fg-muted)] tabular-nums">
+                          {new Date(item.receivedAt).toLocaleString('vi-VN', { hour: '2-digit', minute: '2-digit', day: '2-digit', month: '2-digit' })}
                         </span>
-                      )}
-                      {stamp && (
-                        <span
-                          className="fg-seal"
-                          style={{ color: stamp === 'approved' ? 'var(--income)' : 'var(--expense)' }}
-                        >
-                          {stamp === 'approved' ? 'Đã duyệt' : 'Bỏ qua'}
-                        </span>
-                      )}
+                      </div>
                     </div>
-                    <p className="text-[12.5px] text-[var(--fg)] mt-0.5 leading-snug">{item.description}</p>
-                    <div className="flex flex-wrap items-center gap-1.5 mt-1.5">
-                      {typeof item.balanceAfter === 'number' && item.balanceAfter > 0 && (
-                        <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-[11px] font-semibold tabular-nums bg-[var(--glass-control)] border border-[var(--glass-border-outer)] text-[var(--accent)]">
-                          <Scale className="w-3 h-3" /> Số dư sau GD: {formatVnd(item.balanceAfter)}
-                        </span>
-                      )}
-                      <span className="text-[10.5px] text-[var(--fg-muted)] tabular-nums">
-                        {new Date(item.receivedAt).toLocaleString('vi-VN', { hour: '2-digit', minute: '2-digit', day: '2-digit', month: '2-digit' })}
-                      </span>
-                    </div>
+                    <span
+                      className="text-[16.5px] font-extrabold tabular-nums shrink-0"
+                      style={{ color: isIncome ? 'var(--income)' : 'var(--expense)' }}
+                    >
+                      {isIncome ? '+' : '−'}{formatVnd(item.amount)}
+                    </span>
                   </div>
-                  <span
-                    className="text-[16px] font-extrabold tabular-nums shrink-0"
-                    style={{ color: isIncome ? 'var(--income)' : 'var(--expense)' }}
-                  >
-                    {isIncome ? '+' : '−'}{formatVnd(item.amount)}
-                  </span>
+
+                  {/* Inline Wallet & Category Pickers */}
+                  <div className="grid grid-cols-2 gap-2">
+                    <select
+                      aria-label="Chọn ví ghi nhận"
+                      value={accId}
+                      onChange={e => setSelectedAccounts(prev => ({ ...prev, [item.id]: e.target.value }))}
+                      className="lg-input text-[12px]"
+                      style={{ height: 36, paddingTop: 0, paddingBottom: 0 }}
+                    >
+                      {activeAccounts.length === 0 && <option value="">Chưa có ví</option>}
+                      {activeAccounts.map(a => (
+                        <option key={a.id} value={a.id}>{a.name}</option>
+                      ))}
+                    </select>
+                    <select
+                      aria-label="Chọn danh mục"
+                      value={catId}
+                      onChange={e => setSelectedCategories(prev => ({ ...prev, [item.id]: e.target.value }))}
+                      className="lg-input text-[12px]"
+                      style={{ height: 36, paddingTop: 0, paddingBottom: 0 }}
+                    >
+                      {catOptions.map(c => (
+                        <option key={c.id} value={c.id}>{c.name}</option>
+                      ))}
+                    </select>
+                  </div>
                 </div>
 
-                {/* Inline Wallet & Category Pickers */}
-                <div className="grid grid-cols-2 gap-2">
-                  <select
-                    aria-label="Chọn ví ghi nhận"
-                    value={accId}
-                    onChange={e => setSelectedAccounts(prev => ({ ...prev, [item.id]: e.target.value }))}
-                    className="lg-input text-[12px]"
-                    style={{ height: 36, paddingTop: 0, paddingBottom: 0 }}
-                  >
-                    {activeAccounts.length === 0 && <option value="">Chưa có ví</option>}
-                    {activeAccounts.map(a => (
-                      <option key={a.id} value={a.id}>{a.name}</option>
-                    ))}
-                  </select>
-                  <select
-                    aria-label="Chọn danh mục"
-                    value={catId}
-                    onChange={e => setSelectedCategories(prev => ({ ...prev, [item.id]: e.target.value }))}
-                    className="lg-input text-[12px]"
-                    style={{ height: 36, paddingTop: 0, paddingBottom: 0 }}
-                  >
-                    {catOptions.map(c => (
-                      <option key={c.id} value={c.id}>{c.name}</option>
-                    ))}
-                  </select>
-                </div>
-
-                <div className="flex flex-wrap gap-2 justify-end pt-0.5">
+                {/* Perforated stub footer */}
+                <div className="fg-paper-stub px-4 py-2.5 flex flex-wrap gap-2 justify-end">
                   <GlassButton size="sm" onClick={() => triggerIgnore(item.id)}>
                     <X className="w-3.5 h-3.5" /> Bỏ qua
                   </GlassButton>
@@ -287,7 +323,7 @@ export const PendingInboxPanel: React.FC<PendingInboxPanelProps> = ({
                     </GlassButton>
                   )}
                 </div>
-              </GlassPanel>
+              </div>
             );
           })}
         </div>

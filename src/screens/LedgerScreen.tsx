@@ -1,9 +1,11 @@
 import React, { useMemo, useState } from 'react';
-import { Plus, ReceiptText, Search, PieChart, X, Trash2, RotateCcw } from 'lucide-react';
+import { Plus, Search, X, Trash2, RotateCcw, Download } from 'lucide-react';
 import { Account, BankCaptureStatus, BankDebugLogEntry, Category, PendingBankApproveOptions, PendingBankTx, Transaction } from '../types';
 import { DynamicIcon } from '../components/DynamicIcon';
 import { PendingInboxPanel } from '../components/PendingInboxPanel';
-import { EmptyState, GlassButton, GlassPanel, GlassTabs, Row, SectionLabel, formatCompact, formatVnd } from '../ui/glass';
+import { GlassButton, GlassPanel, GlassTabs, Row, SectionLabel, formatCompact, formatVnd } from '../ui/glass';
+import { IllustratedEmptyState } from '../ui/Artwork';
+import { buildTransactionsCsv } from '../services/csvExport';
 
 export type LedgerTab = 'history' | 'pending' | 'reports' | 'trash';
 
@@ -64,10 +66,33 @@ export const LedgerScreen: React.FC<LedgerScreenProps> = ({
 }) => {
   const [query, setQuery] = useState('');
   const [typeFilter, setTypeFilter] = useState<'all' | 'expense' | 'income' | 'transfer'>('all');
+  const [selectedDay, setSelectedDay] = useState<string>('all');
   const [reportMonth, setReportMonth] = useState(() => {
     const n = new Date();
     return `${n.getFullYear()}-${String(n.getMonth() + 1).padStart(2, '0')}`;
   });
+
+  const dayStripDays = useMemo(() => {
+    const out: { key: string; dow: string; dd: string }[] = [];
+    const dowMap = ['CN', 'T2', 'T3', 'T4', 'T5', 'T6', 'T7'];
+    const now = new Date();
+    for (let i = 6; i >= 0; i--) {
+      const d = new Date(now.getFullYear(), now.getMonth(), now.getDate() - i);
+      const key = `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
+      out.push({ key, dow: dowMap[d.getDay()], dd: String(d.getDate()).padStart(2, '0') });
+    }
+    return out;
+  }, []);
+
+  const handleExportCsv = () => {
+    const csv = buildTransactionsCsv(transactions, accounts, categories);
+    const url = URL.createObjectURL(new Blob([csv], { type: 'text/csv;charset=utf-8' }));
+    const a = document.createElement('a');
+    a.href = url;
+    a.download = `LTMsav_SaoKe_${reportMonth}.csv`;
+    a.click();
+    URL.revokeObjectURL(url);
+  };
 
   const pendingCount = pendingBankTxs.filter(i => i.status === 'pending').length;
   const deletedTxs = useMemo(
@@ -86,6 +111,7 @@ export const LedgerScreen: React.FC<LedgerScreenProps> = ({
       .filter(tx => !tx.deletedAt)
       .filter(tx => (accountFilter === 'all' ? true : tx.accountId === accountFilter || tx.targetAccountId === accountFilter))
       .filter(tx => (typeFilter === 'all' ? true : tx.type === typeFilter))
+      .filter(tx => (selectedDay === 'all' ? true : tx.date.startsWith(selectedDay)))
       .filter(tx => {
         if (!q) return true;
         const cat = catMap.get(tx.categoryId)?.name?.toLowerCase() || '';
@@ -102,7 +128,7 @@ export const LedgerScreen: React.FC<LedgerScreenProps> = ({
       map.set(key, arr);
     }
     return [...map.entries()];
-  }, [transactions, query, typeFilter, accountFilter, catMap, accMap]);
+  }, [transactions, query, typeFilter, selectedDay, accountFilter, catMap, accMap]);
 
   const report = useMemo(() => {
     let income = 0;
@@ -171,6 +197,29 @@ export const LedgerScreen: React.FC<LedgerScreenProps> = ({
               { value: 'transfer', label: 'Chuyển' },
             ]}
           />
+          <div className="fg-day-strip" role="group" aria-label="Chọn nhanh 7 ngày gần nhất">
+            <button
+              type="button"
+              className="fg-day-chip"
+              aria-pressed={selectedDay === 'all'}
+              onClick={() => setSelectedDay('all')}
+            >
+              <span>7N</span>
+              <span className="text-[10px] opacity-80">Hết</span>
+            </button>
+            {dayStripDays.map(d => (
+              <button
+                key={d.key}
+                type="button"
+                className="fg-day-chip tabular-nums"
+                aria-pressed={selectedDay === d.key}
+                onClick={() => setSelectedDay(prev => (prev === d.key ? 'all' : d.key))}
+              >
+                <span className="text-[9.5px] opacity-80">{d.dow}</span>
+                <span className="text-[12.5px] font-extrabold">{d.dd}</span>
+              </button>
+            ))}
+          </div>
           {accountFilter !== 'all' && (
             <div className="flex items-center justify-between gap-2 px-3.5 py-2 rounded-full bg-[var(--glass-control)] border border-[var(--glass-border)] text-[12.5px]">
               <span className="text-[var(--fg)] truncate">
@@ -189,10 +238,10 @@ export const LedgerScreen: React.FC<LedgerScreenProps> = ({
             </div>
           )}
           {grouped.length === 0 ? (
-            <EmptyState
-              icon={<ReceiptText size={20} />}
+            <IllustratedEmptyState
+              imageSrc="/illustrations/empty-transactions.svg"
               title="Không có giao dịch phù hợp"
-              description="Thử xóa bộ lọc hoặc thêm giao dịch mới."
+              description="Thử chọn lại ngày/bộ lọc hoặc thêm giao dịch mới."
               action={<GlassButton variant="primary" size="sm" onClick={onOpenAdd}>Thêm giao dịch</GlassButton>}
             />
           ) : (
@@ -277,8 +326,8 @@ export const LedgerScreen: React.FC<LedgerScreenProps> = ({
       {tab === 'trash' && (
         <div className="space-y-3">
           {deletedTxs.length === 0 ? (
-            <EmptyState
-              icon={<Trash2 size={20} />}
+            <IllustratedEmptyState
+              imageSrc="/illustrations/empty-transactions.svg"
               title="Thùng rác trống"
               description="Các giao dịch bị xóa sẽ tạm lưu ở đây để bạn có thể khôi phục bất kỳ lúc nào."
             />
@@ -314,15 +363,20 @@ export const LedgerScreen: React.FC<LedgerScreenProps> = ({
 
       {tab === 'reports' && (
         <div className="space-y-4">
-          <div className="flex items-center justify-between gap-2">
+          <div className="flex items-center justify-between gap-2 flex-wrap">
             <span className="text-[13px] font-semibold text-[var(--fg-muted)]">Tháng thống kê</span>
-            <input
-              type="month"
-              value={reportMonth}
-              onChange={e => setReportMonth(e.target.value)}
-              className="lg-input"
-              style={{ width: 156, height: 38 }}
-            />
+            <div className="flex items-center gap-2">
+              <input
+                type="month"
+                value={reportMonth}
+                onChange={e => setReportMonth(e.target.value)}
+                className="lg-input"
+                style={{ width: 148, height: 36 }}
+              />
+              <GlassButton size="sm" onClick={handleExportCsv}>
+                <Download size={14} /> Xuất CSV
+              </GlassButton>
+            </div>
           </div>
 
           <GlassPanel>
@@ -360,7 +414,11 @@ export const LedgerScreen: React.FC<LedgerScreenProps> = ({
           </GlassPanel>
 
           {report.items.length === 0 ? (
-            <EmptyState icon={<PieChart size={20} />} title="Chưa có chi tiêu trong tháng này" />
+            <IllustratedEmptyState
+              imageSrc="/illustrations/empty-budgets.svg"
+              title="Chưa có chi tiêu trong tháng này"
+              description="Ghi chép thu chi để xem cơ cấu chi tiêu chi tiết theo danh mục."
+            />
           ) : (
             <GlassPanel padded className="space-y-3">
               <h3 className="text-[14px] font-bold text-[var(--fg)]">Cơ cấu chi tiêu</h3>

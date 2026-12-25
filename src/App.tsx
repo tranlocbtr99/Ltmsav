@@ -276,14 +276,15 @@ export const App: React.FC = () => {
 
   const handleApprovePending = (item: PendingBankTx, opts?: PendingBankApproveOptions) => {
     const accountId = opts?.accountId || item.matchedAccountId || accounts[0]?.id;
-    const categoryId = opts?.categoryId || item.suggestedCategoryId || categories.find(c => c.type === item.type)?.id || categories[0]?.id;
+    const effType = opts?.type || item.type;
+    const categoryId = opts?.categoryId || item.suggestedCategoryId || categories.find(c => c.type === effType)?.id || categories[0]?.id;
     if (!accountId || !categoryId) {
       showToast('Hãy tạo ít nhất 1 ví trước khi duyệt.');
       return;
     }
     try {
       storage.addTransaction({
-        type: item.type,
+        type: effType,
         amount: item.amount,
         accountId,
         categoryId,
@@ -444,6 +445,7 @@ export const App: React.FC = () => {
             budgets={budgets}
             investments={investments}
             recurringRules={recurringRules}
+            savingsGoals={savingsGoals}
             settings={settings}
             incomingReceipt={incomingReceipt}
             onConsumeIncomingReceipt={() => setIncomingReceipt(null)}

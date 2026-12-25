@@ -14,7 +14,28 @@ type Named = {
 };
 const unique = (value: unknown, items: Named[]) => { if (typeof value !== 'string')
     return undefined; const found = items.filter(a => fold(a.name) === fold(value)); return found.length === 1 ? found[0] : undefined; };
-const aliases: Record<string, string[]> = { vietcombank: ['vcb', 'vietcom'], techcombank: ['tcb', 'techcom'], bidv: ['bidv'], momo: ['momo'], zalopay: ['zalopay'], 'tien mat': ['tien mat', 'cash'] };
+const aliases: Record<string, string[]> = {
+  vietcombank: ['vcb', 'vietcom'],
+  techcombank: ['tcb', 'techcom'],
+  'mb bank': ['mb', 'mbbank'],
+  mbbank: ['mb', 'mb bank'],
+  bidv: ['bidv'],
+  vietinbank: ['vietin', 'vtb', 'ipay'],
+  acb: ['acb'],
+  vpbank: ['vpb', 'vp bank'],
+  tpbank: ['tpb', 'tp bank'],
+  sacombank: ['stb', 'sacom'],
+  agribank: ['agri', 'agribank'],
+  hdbank: ['hdb', 'hd bank'],
+  vib: ['vib'],
+  cake: ['cake'],
+  timo: ['timo'],
+  momo: ['momo'],
+  zalopay: ['zalopay', 'zalo pay'],
+  shopeepay: ['shopeepay', 'spay'],
+  'viettel money': ['vtpay', 'viettelpay'],
+  'tien mat': ['tien mat', 'cash'],
+};
 export function mentionedAccounts(text: string, names: string[]) {
     const s = fold(text);
     const hits: { name: string; index: number; start: number; end: number; exact: boolean }[] = [];
@@ -75,10 +96,14 @@ export function mentionedAccounts(text: string, names: string[]) {
         .sort((a, b) => a.index - b.index);
 }
 const wordDigits: Record<string, number> = { mot: 1, hai: 2, ba: 3, bon: 4, tu: 4, nam: 5, lam: 5, sau: 6, bay: 7, tam: 8, chin: 9 };
+const FOOD_MODIFIER_RE = /\bkhong\s+(?:hanh|duong|da|sua|cay|tieu|ot|toi|beo|rau|mo|ngot|man)\b/g;
+
+export const stripFoodModifiers = (folded: string) => folded.replace(FOOD_MODIFIER_RE, ' ');
+
 function writtenMoney(text: string): string {
     const d = 'mot|hai|ba|bon|tu|nam|lam|sau|bay|tam|chin';
     const small = `(?:(?:${d}) tram(?: (?:linh|le))?(?: )?)?(?:(?:(?:${d}) )?(?:muoi|chuc)(?: )?)?(?:${d})?`;
-    return text.replace(new RegExp(`(?<![a-z])(${small}) (trieu|nghin|ngan)( ruoi)?(?![a-z])`, 'g'), (full: string, words: string, unit: string, half: string | undefined) => {
+    let out = text.replace(new RegExp(`(?<![a-z])(${small}) (trieu|nghin|ngan|cu|chai|xi|lit|canh)( ruoi)?(?![a-z])`, 'g'), (full: string, words: string, unit: string, half: string | undefined) => {
         if (!words.trim())
             return full;
         const tokens = words.trim().split(' ');
@@ -101,13 +126,22 @@ function writtenMoney(text: string): string {
         const value = hundred + tens + ones + (half?.trim() ? 0.5 : 0);
         return value + ' ' + unit;
     });
+    // Handle standalone Vietnamese shorthand like "cu ruoi", "tram ruoi", "chuc ngan", "hai chuc"
+    out = out
+      .replace(/(?<![a-z0-9])(?:mot\s+)?(?:cu|chai|trieu)\s+ruoi(?![a-z])/g, '1.5 trieu')
+      .replace(/(?<![a-z0-9])(?:mot\s+)?tram\s+ruoi(?![a-z])/g, '150 k')
+      .replace(/(?<![a-z0-9])(mot|hai|ba|bon|tu|nam|sau|bay|tam|chin)\s+chuc(?:\s+(?:k|nghin|ngan))?(?![a-z])/g, (_, w) => `${wordDigits[w] * 10} k`)
+      .replace(/(?<![a-z0-9])(\d+)\s*(?:xi|lit)\s+ruoi(?![a-z])/g, (_, n) => `${Number(n) * 100 + 50} k`)
+      .replace(/(?<![a-z0-9])(\d+)\s*(?:chai|cu)\s+(\d)(?![\d])/g, (_, a, b) => `${a}.${b} trieu`)
+      .replace(/(?<![a-z0-9])(\d+)\s*m\s*(\d{1,3})(?![\w])/g, (_, a, b) => `${Number(a) * 1e6 + Number(b.padEnd(3, '0')) * 1000} vnd`);
+    return out;
 }
 export function moneyValues(text: string): number[] {
     let s = writtenMoney(fold(text)).replace(/\b\d{1,2}[/-]\d{1,2}(?:[/-]\d{2,4})?\b/g, ' ').replace(/\b\d{4}-\d{2}-\d{2}\b/g, ' ').replace(/\b\d{1,2}:\d{2}\b/g, ' ').replace(/\b(?:0\d{9,10})\b/g, ' ').replace(/(?:#|\b(?:stk|so tk|so tai khoan|sdt|ma gd|ma giao dich|ma|so don|don so|don hang|hoa don so)\s*:?\s*)\d[\d .-]*/g, ' ');
     const values: number[] = [];
     // A compact compound amount is one value, never the first component alone.
-    s = s.replace(/\b(\d+)\s*(?:trieu|tr|cu)\s*(\d{1,3})\s*(k|nghin|ngan)?\b/g, (_, a, b, unit) => { values.push(Number(a) * 1e6 + Number(unit ? b : b.padEnd(3, '0')) * 1000); return ' '; });
-    const pattern = /(?<![\w.,-])(\d+(?:[.,]\d+)*)(?:\s*(trieu|tr|cu|nghin|ngan|k|vnd|vndong|dong|d))?(?![\w]|[.,]\d)/g;
+    s = s.replace(/\b(\d+)\s*(?:trieu|tr|cu|chai|m)\s*(\d{1,3})\s*(k|nghin|ngan|canh)?\b/g, (_, a, b, unit) => { values.push(Number(a) * 1e6 + Number(unit ? b : b.padEnd(3, '0')) * 1000); return ' '; });
+    const pattern = /(?<![\w.,-])(\d+(?:[.,]\d+)*)(?:\s*(trieu|tr|cu|chai|m|xi|lit|nghin|ngan|canh|k|vnd|vndong|dong|d))?(?![\w]|[.,]\d)/g;
     for (const m of s.matchAll(pattern)) {
         const raw = m[1], unit = m[2] || '', grouped = /^\d{1,3}([.,]\d{3})+$/.test(raw);
         if (!unit && !grouped && (raw.length < 4 || /[.,]/.test(raw)))
@@ -116,7 +150,14 @@ export function moneyValues(text: string): number[] {
         if (!unit && !grouped && (raw.length > 9 || /^(19|20)\d{2}$/.test(raw)))
             continue;
         const numeric = grouped ? Number(raw.replace(/[.,]/g, '')) : /^\d+(?:[.,]\d{1,2})?$/.test(raw) ? Number(raw.replace(',', '.')) : NaN;
-        const v = numeric * (/^(trieu|tr|cu)$/.test(unit) ? 1e6 : /^(k|nghin|ngan)$/.test(unit) ? 1000 : 1);
+        const mult = /^(trieu|tr|cu|chai|m)$/.test(unit)
+          ? 1e6
+          : /^(xi|lit)$/.test(unit)
+          ? 100_000
+          : /^(k|nghin|ngan|canh)$/.test(unit)
+          ? 1000
+          : 1;
+        const v = Math.round(numeric * mult);
         if (Number.isSafeInteger(v) && v > 0)
             values.push(v);
     }
@@ -137,7 +178,7 @@ export function parseAiDate(text: string, now = new Date()): string {
     const offsets: [
         string,
         number
-    ][] = [['hom qua', -1], ['hom kia', -2], ['hom nay', 0], ['ngay mai', 1], ['toi qua', -1], ['dem qua', -1], ['sang qua', -1], ['trua qua', -1], ['chieu qua', -1], ['ngay kia', 2], ['ngay mot', 2]];
+    ][] = [['hom qua', -1], ['hom kia', -2], ['hom nay', 0], ['sang nay', 0], ['trua nay', 0], ['chieu nay', 0], ['toi nay', 0], ['dem nay', 0], ['ngay mai', 1], ['toi qua', -1], ['dem qua', -1], ['sang qua', -1], ['trua qua', -1], ['chieu qua', -1], ['ngay kia', 2], ['ngay mot', 2]];
     const matched = offsets.filter(([p]) => has(s, p));
     if (new Set(matched.map(([,offset])=>offset)).size > 1)
         return '';
@@ -152,9 +193,9 @@ export function parseAiDate(text: string, now = new Date()): string {
 }
 const review = (question: string): AiChatResponse => ({ intent: 'clarify', needs_confirmation: false, analysis: question, clarification_question: null, commands: [] });
 export function nonPostingReason(text: string): string | undefined {
-    const s = fold(text);
+    const s = stripFoodModifiers(fold(text));
     if (/\bnhan\b.*\b(tra no|tra lai|thu no)\b/.test(s)) return 'Khoản thu hồi nợ cần ghi tại Tài sản → Cho vay/Nợ để cập nhật đúng dư nợ.';
-    if (/\b(khong|chua|dung|huy|gia su|neu|du dinh|se |sap |dinh |muon mua|muon chuyen|hang thang|hang tuan|dinh ky|nhac toi|sua lai|doi lai|thay vi)\b/.test(s))
+    if (/\b(khong|chua|dung|huy|gia su|neu|du dinh|se |sap |dinh |dinh di|dinh mua|tinh mua|tinh chi|muon mua|muon an|muon uong|muon chi|muon di|muon chuyen|dat qua|hang thang|hang tuan|dinh ky|nhac toi|sua lai|doi lai|thay vi)\b/.test(s))
         return 'Nội dung có phủ định, dự định, lịch lặp hoặc chỉnh sửa. Chưa tạo giao dịch; hãy ghi rõ giao dịch thực tế cần lưu, hoặc dùng màn hình sửa/định kỳ.';
     if (/\b(toi vay|minh vay|toi muon|minh muon|vay cua|muon cua|thu no|tra lai toi|tra no cho toi|tra cho toi|tra minh|tra no toi|tra no minh|tra toi|tien vay|vay tu|duoc vay)\b/.test(s))
         return 'Khoản vay/thu hồi nợ cần liên kết đúng sổ vay nợ. Hãy ghi nhận tại Tài sản → Cho vay/Nợ để không bỏ sót dư nợ.';
@@ -174,11 +215,28 @@ export function parseVietnameseFinancialCommand(text: string, accountNames: stri
     const reason = nonPostingReason(text);
     if (reason)
         return review(reason);
-    const clauses = text.split(/[;\n]+/).map(x => x.trim()).filter(Boolean);
+    let clauses = text.split(/[;\n]+/).map(x => x.trim()).filter(Boolean);
+    if (clauses.length === 1) {
+        // Split compound multi-transaction sentences on ", " or " và " when EVERY clause has money
+        const candidates = text.split(/\s*(?:,\s+|\s+và\s+)\s*/i).map(x => x.trim()).filter(Boolean);
+        if (candidates.length > 1 && candidates.length <= 20 && candidates.every(c => moneyValues(c).length >= 1)) {
+            clauses = candidates;
+        }
+    }
     if (clauses.length > 1) {
         if (clauses.length > 20)
             return review('Tối đa 20 giao dịch mỗi lần.');
-        const responses = clauses.map(x => parseVietnameseFinancialCommand(x, accountNames, categoryNames, now));
+        // Inherit a single trailing wallet if earlier clauses omitted wallet names
+        const tailMentions = mentionedAccounts(clauses[clauses.length - 1], accountNames);
+        const sharedAccount = tailMentions.length === 1 ? tailMentions[0].name : '';
+        const responses = clauses.map((x) => {
+            const r = parseVietnameseFinancialCommand(x, accountNames, categoryNames, now);
+            if (sharedAccount && r.commands?.length === 1 && !r.commands[0].account && r.commands[0].kind !== 'transfer') {
+                r.commands[0].account = sharedAccount;
+                r.clarification_question = !r.commands[0].amount ? 'Số tiền thiếu hoặc có nhiều cách hiểu. Hãy nhập số tiền chính xác trên thẻ.' : !r.commands[0].date ? 'Hãy chọn ngày giao dịch chính xác.' : null;
+            }
+            return r;
+        });
         if (responses.some(x => !x.commands?.length))
             return review('Có phần chưa rõ. Hãy nhập từng giao dịch riêng để kiểm tra đủ nội dung.');
         return { intent: 'create_batch', needs_confirmation: true, analysis: 'Kiểm tra và xác nhận riêng từng giao dịch.', commands: responses.flatMap(r => r.commands || []) };
@@ -223,10 +281,16 @@ export function parseVietnameseFinancialCommand(text: string, accountNames: stri
     else if (/\b(hoan tien|cashback)\b/.test(s)) {
         kind = 'income';
     }
-    else if (/\b(chi|tru|mua|tra tien|thanh toan|dong tien|tra luong|chuyen luong|chi thuong|tra thuong|an|uong|do xang|tieu|chuyen cho|chuyen khoan cho)\b/.test(s)) {
+    else if (/\b(tra luong|chuyen luong|chi thuong|tra thuong)\b/.test(s)) {
         kind = 'expense';
     }
-    else if (/\b(thu|thu vao|cong|them|nhan|luong|thuong|thu nhap|duoc cho|ban do|tien lai|co tuc|loi nhuan|hoan tien)\b/.test(s)) {
+    else if (/\b(duoc cho|me cho|bo cho|ba cho|anh cho|chi cho|nhan duoc|nhan tien|nhan luong|sep thuong|khach chuyen|ban do|ban hang|thu tien|thu vao|thu nhap|co tuc|tien lai|loi nhuan)\b/.test(s)) {
+        kind = 'income';
+    }
+    else if (/\b(chi|tru|mua|tra tien|thanh toan|dong tien|an|uong|do xang|tieu|chuyen cho|chuyen khoan cho)\b/.test(s)) {
+        kind = 'expense';
+    }
+    else if (/\b(thu|cong|them|nhan|luong|thuong)\b/.test(s)) {
         kind = 'income';
     }
     else if (amount > 0 && mentions.length === 1 && /\b(vao|ve)\b/.test(s)) {

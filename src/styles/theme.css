@@ -1486,5 +1486,211 @@ html.dark .silver-splash {
   .fg-lustre-ghost,
   .fg-pot-fill,
   .fg-ticket,
-  .fg-pin-key { transition: none; }
+  .fg-pin-key,
+  .fg-mascot-float { transition: none; animation: none; }
+}
+
+/* ==========================================================================
+   LTMsav v7.1 — Art-Directed Illustrated Surfaces (Fragma-UI + SVG Artwork)
+   ========================================================================== */
+
+@keyframes fg-float {
+  0%, 100% { transform: translateY(0px); }
+  50% { transform: translateY(-4px); }
+}
+
+.fg-mascot-float {
+  animation: fg-float 3.8s ease-in-out infinite;
+}
+
+.fg-hero-art {
+  position: relative;
+  overflow: hidden;
+  border-radius: 28px;
+  padding: 20px 18px 18px;
+  color: #ffffff;
+  background: linear-gradient(135deg, #0b2559 0%, #0f4fb8 52%, #0284c7 100%);
+  border: 1px solid rgba(255, 255, 255, 0.34);
+  box-shadow: 0 20px 42px -18px rgba(11, 37, 89, 0.62), inset 0 1px 0 rgba(255, 255, 255, 0.45);
+}
+html.dark .fg-hero-art {
+  background: linear-gradient(135deg, #071329 0%, #163a78 52%, #0369a1 100%);
+  border-color: rgba(147, 197, 253, 0.28);
+}
+.fg-hero-mesh {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+  opacity: 0.48;
+  mix-blend-mode: screen;
+  pointer-events: none;
+}
+.fg-hero-wave {
+  position: absolute;
+  left: 0;
+  right: 0;
+  bottom: 0;
+  width: 100%;
+  height: 62%;
+  pointer-events: none;
+}
+
+.fg-cashflow-pill {
+  position: relative;
+  overflow: hidden;
+  border-radius: 20px;
+  padding: 12px 13px;
+  color: #ffffff;
+  text-align: left;
+  border: 1px solid rgba(255, 255, 255, 0.28);
+  box-shadow: 0 12px 24px -14px rgba(15, 23, 42, 0.45), inset 0 1px 0 rgba(255, 255, 255, 0.35);
+}
+.fg-cashflow-pill img {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+  opacity: 0.36;
+  pointer-events: none;
+}
+
+.fg-illus-banner {
+  position: relative;
+  overflow: hidden;
+  border-radius: 24px;
+  padding: 16px 18px;
+  border: 1px solid rgba(255, 255, 255, 0.26);
+  box-shadow: 0 14px 30px -16px rgba(15, 23, 42, 0.45), inset 0 1px 0 rgba(255, 255, 255, 0.32);
+}
+.fg-illus-banner-img {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+  opacity: 0.55;
+  pointer-events: none;
+}
+.fg-illus-banner-scrim {
+  position: absolute;
+  inset: 0;
+  background: linear-gradient(90deg, rgba(9, 13, 22, 0.62) 0%, rgba(9, 13, 22, 0.22) 100%);
+  pointer-events: none;
+}
+
+.fg-empty-spotlight {
+  width: 126px;
+  height: 126px;
+  border-radius: 999px;
+  display: grid;
+  place-items: center;
+  background: radial-gradient(circle, rgba(0, 122, 255, 0.16) 0%, rgba(88, 86, 214, 0.05) 58%, transparent 76%);
+}
+
+/* Physical perforated ticket stub for ExpenseInbox */
+.fg-paper-ticket {
+  position: relative;
+  border-radius: 22px;
+  background: var(--glass-surface-strong);
+  border: 1px solid var(--glass-border);
+  box-shadow: var(--glass-shadow);
+  overflow: hidden;
+  transition: transform 220ms var(--ease), opacity 220ms var(--ease);
+}
+.fg-paper-ticket[data-stamped="true"] {
+  opacity: 0.72;
+  transform: scale(0.985);
+}
+.fg-paper-stub {
+  position: relative;
+  border-top: 1.5px dashed var(--glass-border-outer);
+  background: var(--glass-well);
+}
+.fg-paper-stub::before,
+.fg-paper-stub::after {
+  content: "";
+  position: absolute;
+  top: -9px;
+  width: 16px;
+  height: 16px;
+  border-radius: 999px;
+  background: var(--bg);
+  border: 1px solid var(--glass-border-outer);
+}
+.fg-paper-stub::before { left: -9px; }
+.fg-paper-stub::after { right: -9px; }
+
+/* Scenic SavingsPots card */
+.fg-scenic-pot {
+  border-radius: 24px;
+  overflow: hidden;
+  border: 1px solid var(--glass-border);
+  box-shadow: var(--glass-shadow);
+}
+.fg-scenic-art {
+  position: relative;
+  height: 118px;
+  overflow: hidden;
+}
+.fg-scenic-overlay {
+  position: absolute;
+  inset: 0;
+  padding: 12px 14px;
+  display: flex;
+  flex-direction: column;
+  justify-content: space-between;
+  background: linear-gradient(180deg, rgba(9, 13, 22, 0.22) 0%, rgba(9, 13, 22, 0.45) 100%);
+}
+
+/* Scenic Forecast Horizon Card */
+.fg-forecast-art {
+  position: relative;
+  overflow: hidden;
+  border-radius: 24px;
+  padding: 16px 18px;
+  border: 1px solid rgba(255, 255, 255, 0.28);
+  box-shadow: 0 14px 30px -14px rgba(15, 23, 42, 0.42), inset 0 1px 0 rgba(255, 255, 255, 0.35);
+}
+
+/* Fragma DayStrip 7-day quick filter */
+.fg-day-strip {
+  display: grid;
+  grid-template-columns: repeat(8, minmax(0, 1fr));
+  gap: 4px;
+}
+.fg-day-chip {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  min-height: 46px;
+  border-radius: 14px;
+  font-size: 11px;
+  font-weight: 700;
+  color: var(--fg-muted);
+  background: var(--glass-control);
+  border: 1px solid var(--glass-border-outer);
+  transition: transform 130ms var(--ease), background-color 160ms var(--ease), color 160ms var(--ease);
+}
+.fg-day-chip:active { transform: scale(0.93); }
+.fg-day-chip[aria-pressed="true"] {
+  background: linear-gradient(135deg, var(--accent), var(--accent-2));
+  color: #ffffff;
+  border-color: rgba(255, 255, 255, 0.35);
+  box-shadow: 0 6px 14px -6px rgba(0, 122, 255, 0.55);
+}
+
+/* AI Studio Mascot Hero */
+.fg-ai-hero {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  padding: 12px 14px;
+  border-radius: 22px;
+  background: linear-gradient(135deg, rgba(0, 122, 255, 0.12), rgba(88, 86, 214, 0.12));
+  border: 1px solid var(--glass-border);
+  box-shadow: inset 0 1px 0 var(--glass-rim);
 }

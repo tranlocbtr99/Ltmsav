@@ -181,13 +181,21 @@ try {
   // Light mode interactive flow checks
   await page.evaluate(() => document.documentElement.classList.remove('dark'));
 
-  // 1. AeroIsland -> ExpenseInbox -> Balance sync approve
+  // 1. AeroIsland -> ExpenseInbox -> Chi/Thu toggle -> Balance sync approve
   await nav.getByRole('button', { name: /Trang chủ/ }).click();
+  const homeImgs = await page.locator('img[src^="/illustrations/"]').count();
+  assert.ok(homeImgs >= 3, `Expected illustrated SVGs on Home, got ${homeImgs}`);
   await page.getByText(/1 biến động ngân hàng chờ duyệt/).waitFor();
   await page.getByText(/Dự báo dòng tiền 30 ngày/).waitFor();
   await page.getByText(/1 biến động ngân hàng chờ duyệt/).click();
   await page.getByText(/Số dư sau GD:/).waitFor();
+  const dirToggle = page.getByRole('button', { name: /Đổi loại Thu hoặc Chi cho Vietcombank/ });
+  await dirToggle.waitFor();
   await page.screenshot({ animations: 'disabled', path: 'ui-proof/v7/pending-inbox.png' });
+  await dirToggle.click();
+  assert.match(await dirToggle.innerText(), /Thu vào/);
+  await dirToggle.click();
+  assert.match(await dirToggle.innerText(), /Chi ra/);
   await page.getByRole('button', { name: /Duyệt & Khớp số dư/ }).click();
   await page.waitForTimeout(450);
 
@@ -208,14 +216,16 @@ try {
   await page.getByRole('group', { name: 'Phân mục kế hoạch' }).getByRole('button', { name: 'Định kỳ' }).click();
   await page.getByText(/Nhắc nhở cục bộ/).waitFor();
 
-  // 4. AI Voice & Receipt scan buttons
+  // 4. AI Mascot, Voice & Receipt scan buttons
   await nav.getByRole('button', { name: /^AI/ }).click();
+  await page.getByText('LTMsav AI Studio').waitFor();
   await page.getByRole('button', { name: 'Quét hóa đơn hoặc ảnh chuyển khoản' }).waitFor();
   await page.getByRole('button', { name: 'Nhập bằng giọng nói tiếng Việt' }).waitFor();
 
-  // 5. BinUndo restore bar on Ledger screen
+  // 5. DayStrip & BinUndo restore bar on Ledger screen
   await nav.getByRole('button', { name: /Sổ cái/ }).click();
   await page.getByRole('group', { name: 'Phân mục sổ cái' }).getByRole('button', { name: 'Giao dịch' }).click();
+  await page.getByRole('group', { name: 'Chọn nhanh 7 ngày gần nhất' }).waitFor();
   await page.getByText(/Khoản đã xóa nhầm/).waitFor();
 
   assert.equal(errors.length, 0, `Page errors detected: ${errors.join(' | ')}`);
