@@ -143,7 +143,7 @@ export const PendingInboxPanel: React.FC<PendingInboxPanelProps> = ({
             </span>
             <div className="min-w-0">
               <h3 className="text-[13.5px] font-bold text-[var(--fg)] truncate leading-tight">
-                Biến động chờ duyệt ({pending.length})
+                Chờ duyệt ({pending.length})
               </h3>
               <p className="text-[10.5px] font-medium truncate" style={{ color: statusBadge.color }}>
                 {statusBadge.label}

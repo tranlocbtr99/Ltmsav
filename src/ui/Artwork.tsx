@@ -516,8 +516,8 @@ export const ScenicForecastCard: React.FC<{
             {risky ? <TrendingDown size={13} /> : <TrendingUp size={13} />}
             <span>Dự báo dòng tiền 30 ngày</span>
           </p>
-          <p className="text-[19px] font-extrabold text-white tabular-nums tracking-[-0.02em] mt-0.5 truncate drop-shadow-[0_2px_4px_rgba(0,0,0,0.55)]">
-            Thấp nhất: {formatVnd(minBalance)}
+          <p className="text-[16px] font-extrabold text-white tabular-nums tracking-[-0.02em] mt-0.5 truncate drop-shadow-[0_2px_4px_rgba(0,0,0,0.55)]">
+            {formatVnd(minBalance)}
           </p>
         </div>
         <span className="px-3 py-1.5 rounded-full bg-white/22 backdrop-blur-md border border-white/38 text-[11.5px] font-bold text-white shrink-0">
