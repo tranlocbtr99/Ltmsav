@@ -106,11 +106,18 @@ export const EditTransactionModal: React.FC<EditTransactionModalProps> = ({
   // Filter categories by type
 
   return (
-    <div className="transaction-overlay fixed inset-0 z-50 flex items-center justify-center bg-black/60 dark:bg-black/75 backdrop-blur-sm animate-in fade-in duration-200 animate-fade-in">
-      <div ref={dialogRef} role="dialog" aria-modal="true" aria-label={t('editTransactionTitle')} className="transaction-dialog border border-slate-200 dark:border-slate-800 rounded-2xl shadow-2xl overflow-hidden flex flex-col max-h-[88dvh] animate-pop-in">
+    <div className="transaction-overlay fixed inset-0 z-50 flex items-center justify-center bg-black/60 dark:bg-black/75 backdrop-blur-sm animate-fade-in">
+      <div ref={dialogRef} role="dialog" aria-modal="true" aria-label={t('editTransactionTitle')} className="transaction-dialog border border-slate-200 dark:border-slate-800 sm:rounded-2xl shadow-2xl overflow-hidden flex flex-col sm:max-h-[88dvh] animate-pop-in">
         
-        {submitError && <p role="alert" className="p-4 text-rose-700 dark:text-rose-300">{submitError}</p>}
-        <header className="silver-editor-toolbar"><button type="button" onClick={requestClose} aria-label={t('cancel')} className="silver-round-button"><X size={21}/></button><button type="submit" form={formId} className="silver-primary silver-toolbar-save">{t('saveAction')}</button></header>
+        {submitError && (
+          <p
+            role="alert"
+            className="mx-5 mt-3 px-3.5 py-2.5 rounded-2xl bg-rose-500/12 border border-rose-500/30 text-[12.5px] font-medium text-rose-700 dark:text-rose-300"
+          >
+            {submitError}
+          </p>
+        )}
+        <header className="silver-editor-toolbar"><button type="button" onClick={requestClose} aria-label={t('cancel')} className="silver-round-button"><X size={21}/></button></header>
         <h2 className="silver-editor-title">{t('editTransactionTitle')}</h2>
 
         {/* Form Body */}
@@ -176,6 +183,7 @@ export const EditTransactionModal: React.FC<EditTransactionModalProps> = ({
             <div className="relative">
               <input
                 type="text"
+                inputMode="numeric"
                 value={numAmount ? numAmount.toLocaleString('vi-VN') : ''}
                 onChange={e => setAmount(e.target.value.replace(/\D/g, ''))}
                 placeholder="0"
@@ -201,7 +209,7 @@ export const EditTransactionModal: React.FC<EditTransactionModalProps> = ({
               <button
                 type="button"
                 onClick={() => setAmount('0')}
-                className="px-2.5 py-1 text-xs rounded-lg bg-slate-800/80 text-rose-400 hover:bg-slate-700 border border-slate-700/50 transition"
+                className="px-2.5 py-1 text-xs font-medium rounded-lg bg-rose-50 dark:bg-rose-950/50 text-rose-600 dark:text-rose-400 hover:bg-rose-100 dark:hover:bg-rose-900/50 border border-rose-200 dark:border-rose-800/50 transition"
               >
                 {t('clearAmount')}
               </button>

@@ -120,8 +120,8 @@ export function simulatePurchase(
 
   const immediateOutflow = actualDownPayment + monthlyInstallment; // Trả trước + Kỳ đầu
   const balanceAfterFirstMonth = currentLiquidCash - immediateOutflow;
-  const debtRatio = safeSurplus > 0 ? Math.round((monthlyInstallment / safeSurplus) * 100) : 100;
-  const isInstallmentAffordable = balanceAfterFirstMonth >= 0 && (safeSurplus === 0 || debtRatio <= 80);
+  const debtRatio = monthlyInstallment === 0 ? 0 : (safeSurplus > 0 ? Math.round((monthlyInstallment / safeSurplus) * 100) : 100);
+  const isInstallmentAffordable = balanceAfterFirstMonth >= 0 && (monthlyInstallment === 0 || (safeSurplus > 0 && debtRatio <= 80));
 
   let installmentRisk = '';
   if (debtRatio > 100) {

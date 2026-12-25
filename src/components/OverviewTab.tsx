@@ -257,25 +257,20 @@ export const OverviewTab: React.FC<OverviewTabProps> = ({
       </div>
 
       {assetsHidden ? <div className="glass-card p-5 text-center text-sm text-slate-600 dark:text-slate-300"><EyeOff className="mx-auto mb-2" aria-hidden="true"/>{t('hiddenHomeHint')}</div> : <>
-      <div className="grid grid-cols-2 gap-3">
+      <div className="grid grid-cols-2 gap-2.5">
         {([
-          ['income', t('income'), monthIncome, TrendingUp, '/illustrations/cashflow-income-bg.svg'],
-          ['expense', t('expense'), monthExpense, TrendingDown, '/illustrations/cashflow-expense-bg.svg'],
-        ] as const).map(([kind,label,value,Icon,bgImg]) => <div key={kind} className={`metric-tile metric-${kind} relative overflow-hidden`}>
-          <div 
-            className="absolute right-0 bottom-0 top-0 w-2/3 bg-right bg-no-repeat bg-contain opacity-25 pointer-events-none"
-            style={{ backgroundImage: `url('${bgImg}')` }}
-          />
+          ['income', t('income'), monthIncome, TrendingUp],
+          ['expense', t('expense'), monthExpense, TrendingDown],
+        ] as const).map(([kind,label,value,Icon]) => <div key={kind} className={`metric-tile metric-${kind} relative overflow-hidden`}>
           <div className="relative z-10">
-            <span className="flex items-center gap-1.5 text-xs"><Icon size={15}/>{label}</span>
-            <strong className="block text-lg tabular-nums whitespace-nowrap truncate mt-1">{kind === 'income' ? '+' : '−'}{value.toLocaleString('vi-VN')} ₫</strong>
-            <span className="block text-xs mt-1">{comparisonLabel(kind)}</span>
+            <span className="flex items-center gap-1.5 text-xs"><Icon size={14}/>{label}</span>
+            <strong className="block text-base sm:text-lg tabular-nums whitespace-nowrap truncate mt-1">{kind === 'income' ? '+' : '−'}{value.toLocaleString('vi-VN')} ₫</strong>
+            <span className="block text-[11px] opacity-80 mt-0.5 truncate">{comparisonLabel(kind)}</span>
           </div>
         </div>)}
       </div>
-      <p className="text-xs text-slate-600 dark:text-slate-400">{t('monthComparisonHint')}</p>
-      {/* Income vs Expense — paired bar chart with period selector */}
-      <div className="glass-card rounded-3xl p-5 border border-slate-200 dark:border-slate-800 space-y-4">
+      {/* Income vs Expense — clean trend chart with period selector */}
+      <div className="glass-card rounded-3xl p-4 border border-slate-200 dark:border-slate-800 space-y-3">
         <div className="flex items-center justify-between gap-2">
           <h2 className="text-sm font-bold text-slate-900 dark:text-white tracking-wide flex items-center gap-2">
             <BarChart3 className="w-4 h-4 text-emerald-600 dark:text-emerald-400" />
@@ -291,8 +286,8 @@ export const OverviewTab: React.FC<OverviewTabProps> = ({
           </div>
         </div>
 
-        {/* Period selector */}
-        <div className="grid grid-cols-5 gap-1 p-1 bg-slate-100 dark:bg-slate-950 border border-slate-200 dark:border-slate-800 rounded-2xl text-[11px] font-semibold">
+        {/* Period selector (OneMoreThink GlassTabs style) */}
+        <div className="silver-segments grid grid-cols-5 text-[11px] font-semibold">
           {([
             ['week', 'periodWeek'],
             ['month', 'periodMonth'],
@@ -302,12 +297,10 @@ export const OverviewTab: React.FC<OverviewTabProps> = ({
           ] as const).map(([key, label]) => (
             <button
               key={key}
+              type="button"
+              aria-pressed={chartPeriod === key}
               onClick={() => setChartPeriod(key)}
-              className={`py-1.5 rounded-xl transition truncate ${
-                chartPeriod === key
-                  ? 'bg-blue-600 text-white shadow-sm'
-                  : 'text-slate-600 hover:text-slate-900 dark:text-slate-400 dark:hover:text-white'
-              }`}
+              className="py-1.5 rounded-full transition truncate"
             >
               {t(label)}
             </button>
@@ -316,7 +309,7 @@ export const OverviewTab: React.FC<OverviewTabProps> = ({
 
         <div className="silver-cashflow" aria-label={t('incomeVsExpense')}>
           <svg viewBox="0 0 320 100" preserveAspectRatio="none" aria-hidden="true">
-            {(['income','expense'] as const).map(kind=><polyline pathLength={1} key={kind} points={chartData.buckets.map((bucket,i)=>`${chartData.buckets.length > 1 ? i/(chartData.buckets.length-1)*320 : 160},${92-bucket[kind]/chartData.barMax*78}`).join(' ')} fill="none" stroke={kind === 'income' ? '#087cfa' : '#df4775'} strokeWidth="2.5" strokeLinejoin="round" strokeLinecap="round" vectorEffect="non-scaling-stroke"/>)}
+            {(['income','expense'] as const).map(kind=><polyline pathLength={1} key={kind} points={chartData.buckets.map((bucket,i)=>`${chartData.buckets.length > 1 ? i/(chartData.buckets.length-1)*320 : 160},${92-bucket[kind]/chartData.barMax*78}`).join(' ')} fill="none" stroke={kind === 'income' ? '#10b981' : '#e11d48'} strokeWidth="2.5" strokeLinejoin="round" strokeLinecap="round" vectorEffect="non-scaling-stroke"/>)}
           </svg>
           <div className="silver-chart-targets">{chartData.buckets.map(bucket=><button key={bucket.key} type="button" aria-label={`${bucket.label}: ${t('cashIn')} ${bucket.income.toLocaleString('vi-VN')} ₫, ${t('cashOut')} ${bucket.expense.toLocaleString('vi-VN')} ₫`} onClick={()=>setSelectedBucket(bucket.key)} aria-pressed={selectedBucket === bucket.key}/>)}</div>
           <div className="silver-chart-labels"><span>{chartData.buckets[0]?.label}</span><span>{chartData.buckets[Math.floor(chartData.buckets.length/2)]?.label}</span><span>{chartData.buckets.at(-1)?.label}</span></div>
@@ -340,7 +333,7 @@ export const OverviewTab: React.FC<OverviewTabProps> = ({
 
       {/* Expense breakdown appears before shortcuts, matching the reference hierarchy. */}
       {/* Category share — pie/donut chart (selected period) */}
-      <div className="glass-card rounded-3xl p-5 border border-slate-200 dark:border-slate-800 space-y-4">
+      <div className="glass-card rounded-3xl p-4 border border-slate-200 dark:border-slate-800 space-y-3">
         <h2 className="text-sm font-bold text-slate-900 dark:text-white tracking-wide flex items-center gap-2">
           <PieChart className="w-4 h-4 text-purple-600 dark:text-purple-400" />
           <span>{t('expenseByCategory')}</span><button className="ml-auto text-xs text-blue-700 dark:text-blue-300" onClick={() => onNavigateTab('reports')}>{t('all')}</button>
