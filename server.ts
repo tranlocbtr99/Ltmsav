@@ -36,6 +36,46 @@ app.post('/api/chat', async (req, res) => {
   return res.json(normalize(parseVietnameseFinancialCommand(message,accounts,categories,now)));
 });
 
+app.post('/api/scan-receipt', async (req, res) => {
+  const { imageBase64, mimeType, accounts, categories, categoryDetails, localDate } = req.body || {};
+  if (typeof imageBase64 !== 'string' || !imageBase64.trim() || imageBase64.length > 4_000_000) {
+    return res.status(400).json({ error: 'Ảnh hóa đơn không hợp lệ hoặc quá lớn.' });
+  }
+  const safeMime = typeof mimeType === 'string' && ['image/jpeg', 'image/png', 'image/webp'].includes(mimeType) ? mimeType : 'image/jpeg';
+  const accountList = Array.isArray(accounts) ? accounts.slice(0, 50).map(String) : [];
+  const categoryList = Array.isArray(categories) ? categories.slice(0, 80).map(String) : [];
+  const accountRefs = accountList.map((name: string) => ({ name }));
+  const categoryRefs = categoryList.map((name: string) => ({
+    name,
+    type: Array.isArray(categoryDetails)
+      ? categoryDetails.find((c: any) => c?.name === name && ['income', 'expense', 'lend'].includes(c.type))?.type
+      : undefined,
+  }));
+  const today = typeof localDate === 'string' && validDay(localDate) ? localDate : localDay();
+  const now = new Date(today + 'T12:00:00');
+  if (!process.env.GEMINI_API_KEY) {
+    return res.status(503).json({ error: 'Máy chủ chưa cấu hình GEMINI_API_KEY.' });
+  }
+  try {
+    const ai = new GoogleGenAI({ apiKey: process.env.GEMINI_API_KEY });
+    const prompt = `Trích xuất hóa đơn hoặc biên lai chuyển khoản Việt Nam sang JSON:
+{"intent":"transaction_command","needs_confirmation":true,"analysis":"Tóm tắt ngắn tiếng Việt","commands":[{"kind":"expense|income|transfer","amount":45000,"currency":"VND","account":"","category":"","date":"${today}","description":""}]}
+Ví hiện có: ${JSON.stringify(accountList)}
+Danh mục hiện có: ${JSON.stringify(categoryList)}
+Nếu không phải hóa đơn/biên lai, trả commands rỗng.`;
+    const response = await ai.models.generateContent({
+      model: 'gemini-2.5-flash',
+      contents: [{ role: 'user', parts: [{ text: prompt }, { inlineData: { mimeType: safeMime, data: imageBase64.trim() } }] }],
+      config: { responseMimeType: 'application/json', temperature: 0, httpOptions: { timeout: 15000 } },
+    });
+    const output = response.text || '';
+    const normalized = normalizeAiResponse(JSON.parse(output), 'Quét hóa đơn', accountRefs, categoryRefs, now);
+    return res.json({ ...normalized, needs_confirmation: true });
+  } catch {
+    return res.status(502).json({ error: 'Không thể quét hóa đơn lúc này.' });
+  }
+});
+
 import http from 'http';
 
 async function startServer() {

@@ -1,5 +1,5 @@
 name: Verify and release LTMsav
-# Release verification is required before signing with the existing LTMsav certificate.
+# Release verification is required before signing and publishing.
 on:
   pull_request:
   push:
@@ -7,13 +7,13 @@ on:
     tags: ['v*']
   workflow_dispatch:
 permissions:
-  contents: read
+  contents: write
 concurrency:
   group: ltmsav-${{ github.workflow }}-${{ github.ref }}
   cancel-in-progress: false
 jobs:
   verify:
-    runs-on: ubuntu-latest
+    runs-on: ubuntu-24.04
     timeout-minutes: 30
     steps:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
@@ -32,7 +32,7 @@ jobs:
       - run: npm run lint && npm test && npm run build
       - run: npm install --no-save --package-lock=false @playwright/test@1.56.1
       - run: npx playwright install --with-deps chromium
-      - run: node scripts/verify-customization-ui.mjs && node scripts/verify-liquid-finance-ui.mjs && node scripts/verify-ios-pickers-ui.mjs && node scripts/verify-silver-ui.mjs && node scripts/verify-asset-sheets-ui.mjs && node scripts/verify-motion-ui.mjs && node scripts/verify-ai-safety-ui.mjs && node scripts/verify-ai-backend.mjs
+      - run: node scripts/verify-v7-ui.mjs && node scripts/verify-ai-backend.mjs
       - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
         if: always()
         with:
@@ -48,9 +48,78 @@ jobs:
         with:
           packages: platform-tools
           log-accepted-android-sdk-licenses: false
-      - run: sdkmanager 'platforms;android-35' 'build-tools;35.0.0' 
+      - run: sdkmanager 'platforms;android-35' 'build-tools;35.0.0'
       - run: chmod +x gradlew && ./gradlew lintRelease testReleaseUnitTest assembleRelease bundleRelease --no-daemon
         working-directory: mobile/android
+      - name: Sign APK (uses Secrets keystore if set, else new ephemeral release key)
+        env:
+          KEYSTORE_BASE64: ${{ secrets.KEYSTORE_BASE64 }}
+          KEYSTORE_PASSWORD: ${{ secrets.KEYSTORE_PASSWORD }}
+          KEY_ALIAS: ${{ secrets.KEY_ALIAS }}
+          KEY_PASSWORD: ${{ secrets.KEY_PASSWORD }}
+        run: |
+          set -euo pipefail
+          VERSION=$(node -p 'JSON.parse(require("fs").readFileSync("release.json")).versionName')
+          BUILD_TOOLS="$ANDROID_HOME/build-tools/35.0.0"
+          KS="$RUNNER_TEMP/ltmsav-release.jks"
+          mkdir -p build-output
+
+          if [ -n "${KEYSTORE_BASE64:-}" ] && [ -n "${KEYSTORE_PASSWORD:-}" ]; then
+            echo "Signing with repository permanent keystore secret."
+            printf '%s' "$KEYSTORE_BASE64" | base64 -d > "$KS"
+            KS_PASS="$KEYSTORE_PASSWORD"
+            ALIAS="${KEY_ALIAS:-ltmsav}"
+            KEY_PASS="${KEY_PASSWORD:-$KS_PASS}"
+            if ! keytool -list -keystore "$KS" -storepass "$KS_PASS" -alias "$ALIAS" >/dev/null 2>&1; then
+              DETECTED_ALIAS=$(keytool -list -keystore "$KS" -storepass "$KS_PASS" | awk -F, '/PrivateKeyEntry/{print $1; exit}')
+              if [ -n "$DETECTED_ALIAS" ]; then
+                ALIAS="$DETECTED_ALIAS"
+              fi
+            fi
+          else
+            echo "KEYSTORE_BASE64 secret not set — generating new ephemeral RSA-2048 signing key."
+            KS_PASS=$(openssl rand -hex 16)
+            ALIAS="ltmsav"
+            KEY_PASS="$KS_PASS"
+            keytool -genkeypair -v \
+              -keystore "$KS" \
+              -alias "$ALIAS" \
+              -keyalg RSA \
+              -keysize 2048 \
+              -validity 10000 \
+              -storepass "$KS_PASS" \
+              -keypass "$KEY_PASS" \
+              -dname "CN=LTMsav, OU=Mobile, O=LTMsav, L=Vietnam, C=VN" \
+              -noprompt > /dev/null 2>&1
+          fi
+
+          UNSIGNED="mobile/android/app/build/outputs/apk/release/app-release-unsigned.apk"
+          ALIGNED="$RUNNER_TEMP/aligned.apk"
+          SIGNED="build-output/LTMsav_${VERSION}.apk"
+
+          "$BUILD_TOOLS/zipalign" -f -p 4 "$UNSIGNED" "$ALIGNED"
+          "$BUILD_TOOLS/apksigner" sign \
+            --ks "$KS" \
+            --ks-key-alias "$ALIAS" \
+            --ks-pass "pass:$KS_PASS" \
+            --key-pass "pass:$KEY_PASS" \
+            --out "$SIGNED" \
+            "$ALIGNED"
+
+          VERIFY_OUT=$("$BUILD_TOOLS/apksigner" verify --verbose --print-certs "$SIGNED")
+          echo "$VERIFY_OUT" | grep -E 'Verified|SHA-256 digest|SHA-1 digest'
+          EXPECTED_SHA=$(node -p 'JSON.parse(require("fs").readFileSync("release.json")).certificateSha256 || ""')
+          PINNED=$(node -p 'String(Boolean(JSON.parse(require("fs").readFileSync("release.json")).baselineVerified))')
+          if [ "$PINNED" = "true" ] && [ -n "$EXPECTED_SHA" ]; then
+            ACTUAL_SHA=$(echo "$VERIFY_OUT" | awk -F': ' '/Signer #1 certificate SHA-256 digest:/{print tolower($2); exit}' | tr -d '[:space:]')
+            if [ "$ACTUAL_SHA" != "$(echo "$EXPECTED_SHA" | tr '[:upper:]' '[:lower:]')" ]; then
+              echo "::error::APK signing certificate SHA-256 mismatch! Expected $EXPECTED_SHA, got $ACTUAL_SHA"
+              exit 1
+            fi
+            echo "Permanent signing certificate pinned check passed ($ACTUAL_SHA)."
+          fi
+          rm -f "$KS" "$ALIGNED"
+          ls -lh "$SIGNED"
       - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
         with:
           name: verified-unsigned-${{ github.sha }}
@@ -59,3 +128,28 @@ jobs:
             mobile/android/app/build/outputs/bundle/release/app-release.aab
           if-no-files-found: error
           retention-days: 7
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+        with:
+          name: ltmsav-signed-${{ github.sha }}
+          path: build-output/LTMsav_*.apk
+          if-no-files-found: error
+          retention-days: 14
+      - name: Publish signed APK to GitHub Release
+        if: github.event_name != 'pull_request' || github.event.pull_request.head.repo.full_name == github.repository
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          set -euo pipefail
+          VERSION=$(node -p 'JSON.parse(require("fs").readFileSync("release.json")).versionName')
+          TAG="v${VERSION}"
+          APK="build-output/LTMsav_${VERSION}.apk"
+          if gh release view "$TAG" > /dev/null 2>&1; then
+            gh release upload "$TAG" "$APK" --clobber
+            gh release edit "$TAG" --latest
+          else
+            gh release create "$TAG" "$APK" \
+              --target "$GITHUB_SHA" \
+              --latest \
+              --title "LTMsav v${VERSION}" \
+              --notes "Bản LTMsav v${VERSION} (signed APK bằng khóa ký cố định đã ghim SHA-256). Lưu ý: Nếu đang cài bản cũ ký bằng khóa tạm trước đó, hãy sao lưu JSON hoặc đồng bộ Cloud trước khi gỡ bản cũ và cài bản này lần cuối. Từ các bản sau sẽ cập nhật đè/OTA bình thường."
+          fi

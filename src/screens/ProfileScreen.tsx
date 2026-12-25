@@ -24,6 +24,20 @@ import { ShareBalanceSection } from '../components/ShareBalanceSection';
 import { CategoryManager } from '../components/CategoryManager';
 import { checkAppUpdate, AppUpdateInfo } from '../services/updateManager';
 import { GlassButton, GlassPanel, Row, SectionLabel, Sheet } from '../ui/glass';
+import { MemberPassportCard } from '../ui/Artwork';
+
+const THEME_GALLERY: {
+  id: NonNullable<AppSettings['visualTheme']>;
+  name: string;
+  desc: string;
+  bg: string;
+  dot: string;
+}[] = [
+  { id: 'glacier', name: 'Glacier Crystal', desc: 'Kính cobalt pha lê', bg: 'linear-gradient(135deg,#07193f,#0b46b5,#0284c7)', dot: '#38bdf8' },
+  { id: 'obsidian-gold', name: 'Obsidian Gold', desc: 'Đen titan & vàng', bg: 'linear-gradient(135deg,#0b0d14,#1c1917,#57421d)', dot: '#e6be6a' },
+  { id: 'emerald-prestige', name: 'Emerald Prestige', desc: 'Lục bảo quý tộc', bg: 'linear-gradient(135deg,#022c22,#065f46,#0f766e)', dot: '#34d399' },
+  { id: 'aurora-violet', name: 'Aurora Violet', desc: 'Tím cực quang', bg: 'linear-gradient(135deg,#1e1b4b,#5b21b6,#9d174d)', dot: '#c084fc' },
+];
 import release from '../../release.json';
 
 interface ProfileScreenProps extends CategoryActions {
@@ -127,22 +141,14 @@ export const ProfileScreen: React.FC<ProfileScreenProps> = ({
         <h1 className="text-[26px] font-bold tracking-[-0.03em] text-[var(--fg)]">Hồ sơ & Cài đặt</h1>
       </div>
 
-      {/* HyperTheme VN-style Glass Identity Card */}
-      <GlassPanel padded className="flex items-center gap-3.5">
-        <img
-          src="/logo.png"
-          alt="LTMsav"
-          className="w-13 h-13 rounded-2xl border border-[var(--glass-border)] bg-[var(--glass-control)] p-1.5"
-        />
-        <div className="min-w-0 flex-1">
-          <div className="text-[18px] font-bold text-[var(--fg)] truncate">
-            {settings.userProfile?.displayName || 'LTMsav Personal'}
-          </div>
-          <div className="text-[12px] text-[var(--fg-muted)]">
-            v{release.versionName} · Offline-first · Schema v8
-          </div>
-        </div>
-      </GlassPanel>
+      {/* LTMsav Member Passport Identity Card */}
+      <MemberPassportCard
+        displayName={settings.userProfile?.displayName || 'LTMsav Personal'}
+        versionName={release.versionName}
+        walletCount={accounts.filter(a => !a.deletedAt).length}
+        txCount={transactions.filter(t => !t.deletedAt).length}
+        cloudConnected={Boolean(settings.cloudToken)}
+      />
 
       {/* LTMsav Cloud (D1 1-latest-backup + E2E AES-GCM-256) */}
       <CloudProfileSection
@@ -200,6 +206,40 @@ export const ProfileScreen: React.FC<ProfileScreenProps> = ({
       {/* Group 2: Security & Appearance */}
       <div>
         <SectionLabel>Giao diện & Bảo mật</SectionLabel>
+        <GlassPanel padded className="space-y-2.5 mb-2.5">
+          <div className="flex items-center justify-between gap-2">
+            <p className="text-[13.5px] font-bold text-[var(--fg)]">Kho giao diện (Theme Studio)</p>
+            <button
+              type="button"
+              onClick={() => onUpdateSettings({ ...settings, visualTheme: 'auto' })}
+              className="text-[11px] font-semibold text-[var(--accent)]"
+            >
+              Tự động
+            </button>
+          </div>
+          <div className="fg-theme-grid" role="group" aria-label="Chọn phong cách giao diện">
+            {THEME_GALLERY.map(t => {
+              const active = (settings.visualTheme || (isDark ? 'obsidian-gold' : 'glacier')) === t.id;
+              return (
+                <button
+                  key={t.id}
+                  type="button"
+                  aria-pressed={active}
+                  onClick={() => onUpdateSettings({ ...settings, visualTheme: t.id })}
+                  className="fg-theme-swatch"
+                  style={{ background: t.bg }}
+                >
+                  <div className="flex items-center justify-between gap-2">
+                    <span className="w-3.5 h-3.5 rounded-full border border-white/50" style={{ background: t.dot }} />
+                    {active && <Check size={14} className="text-white" />}
+                  </div>
+                  <p className="text-[12.5px] font-extrabold text-white mt-2 truncate">{t.name}</p>
+                  <p className="text-[10.5px] text-white/78 truncate">{t.desc}</p>
+                </button>
+              );
+            })}
+          </div>
+        </GlassPanel>
         <GlassPanel divided>
           <Row
             onClick={onToggleTheme}

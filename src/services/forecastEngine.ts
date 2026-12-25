@@ -105,7 +105,7 @@ export function generateCashflowForecast(
     for (const debt of debts) {
       if (debt.status === 'active' && debt.remainingAmount > 0) {
         // 3a. Trường hợp Mua trả góp hàng tháng
-        if (debt.debtCategory === 'installment' && debt.monthlyInstallmentAmount && debt.monthlyInstallmentAmount > 0) {
+        if ((debt.debtCategory === 'installment' || debt.isInstallment) && debt.monthlyInstallmentAmount && debt.monthlyInstallmentAmount > 0 && (debt.paidInstallments || 0) < (debt.totalInstallments || Infinity)) {
           const paymentDay = debt.monthlyPaymentDay || 15;
           if (dayOfMonth === paymentDay) {
             const payAmount = Math.min(debt.monthlyInstallmentAmount, debt.remainingAmount);

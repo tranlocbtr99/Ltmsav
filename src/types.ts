@@ -182,6 +182,50 @@ export interface PendingBankTx {
   possibleDuplicateTxId?: string;
 }
 
+export interface SavingsGoal extends SyncMeta {
+  id: string;
+  name: string;
+  targetAmount: number;
+  currentAmount: number;
+  deadline?: string; // YYYY-MM-DD
+  color: string;
+  iconName: string;
+  linkedAccountId?: string;
+  note?: string;
+  createdAt: string;
+}
+
+export interface BankDebugLogEntry {
+  packageName: string;
+  title: string;
+  text: string;
+  receivedAt: string;
+  queued: boolean;
+}
+
+export interface BankCaptureStatus {
+  permissionGranted: boolean;
+  listenerConnected: boolean;
+  connectedAt?: string;
+  enabled: boolean;
+  includeSms: boolean;
+  queueCount: number;
+}
+
+export interface LocalReminderConfig {
+  dailyEnabled: boolean;
+  dailyTime: string; // HH:mm e.g. "21:00"
+  creditDueEnabled: boolean;
+  installmentDueEnabled: boolean;
+}
+
+export interface PendingBankApproveOptions {
+  accountId: string;
+  categoryId: string;
+  syncBalance: boolean;
+  type?: 'expense' | 'income';
+}
+
 export interface CloudAccountProfile {
   id: number;
   username: string;
@@ -202,6 +246,7 @@ export interface AppSettings {
   pinCode: string;
   biometricEnabled: boolean;
   theme: 'dark' | 'light' | 'system';
+  visualTheme?: 'auto' | 'glacier' | 'obsidian-gold' | 'emerald-prestige' | 'aurora-violet';
   autoBackupOnUpdate?: boolean;
   storagePersistent?: boolean;
   lastBackupDate?: string;
@@ -213,7 +258,9 @@ export interface AppSettings {
   cloudToken?: string;
   cloudBackupE2eEnabled?: boolean;
   bankCaptureEnabled?: boolean;
+  bankIncludeSms?: boolean;
   bankPackageWhitelist?: string[];
+  reminders?: LocalReminderConfig;
   userProfile?: {
     displayName?: string;
     universityOrJob?: string;
