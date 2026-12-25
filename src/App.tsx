@@ -381,7 +381,7 @@ export const App: React.FC = () => {
             pendingBankCount={pendingCount}
             forecastMinBalance={homeForecast.minBalance}
             forecastAlertCount={homeForecast.alerts.length}
-            forecastSeries={homeForecast.dailyForecasts.map(d => d.balance)}
+            forecastSeries={homeForecast.dailyForecasts.map(d => d.projectedBalance)}
             assetsHidden={assetsHidden}
             onToggleHidden={toggleHidden}
             onOpenAdd={() => setIsAddOpen(true)}

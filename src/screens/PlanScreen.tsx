@@ -490,7 +490,7 @@ export const PlanScreen: React.FC<PlanScreenProps> = ({
           <ScenicForecastCard
             minBalance={forecast.minBalance}
             alertCount={forecast.alerts.length}
-            points={forecast.dailyForecasts.map(d => d.balance)}
+            points={forecast.dailyForecasts.map(d => d.projectedBalance)}
             onOpen={() => {}}
           />
           <GlassPanel>
