@@ -425,7 +425,7 @@ public class BankCapturePlugin extends Plugin {
                     throw new Exception("Máy chủ trả về HTTP " + responseCode);
                 }
 
-                long totalBytes = conn.getContentLengthLong();
+                long totalBytes = Math.max(0L, (long) conn.getContentLength());
                 long downloadedBytes = 0;
                 long lastEmitMs = 0;
                 byte[] buffer = new byte[16384];
