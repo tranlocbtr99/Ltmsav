@@ -21,9 +21,22 @@ fs.mkdirSync(java,{recursive:true});
 for(const file of fs.readdirSync('mobile/custom_android')) if(file.endsWith('.java')) fs.copyFileSync(path.join('mobile/custom_android',file),path.join(java,file));
 const manifest=`${app}/src/main/AndroidManifest.xml`;
 let xml=fs.readFileSync(manifest,'utf8');
-if(!xml.includes('android.permission.USE_BIOMETRIC')) xml=xml.replace('    <application','    <uses-permission android:name="android.permission.USE_BIOMETRIC" />\n    <application');
-if(!xml.includes('BankNotificationListenerService')) {
-  const serviceXml = `        <service
+
+// Inject required permissions safely regardless of indentation
+const requiredPermissions = [
+  'android.permission.USE_BIOMETRIC',
+  'android.permission.POST_NOTIFICATIONS',
+];
+for (const perm of requiredPermissions) {
+  if (!xml.includes(perm)) {
+    xml = xml.replace(/<application\b/, `<uses-permission android:name="${perm}" />\n    <application`);
+  }
+}
+
+// Inject BankNotificationListenerService and ReminderReceiver before closing </application>
+const servicesToInject = [];
+if (!xml.includes('BankNotificationListenerService')) {
+  servicesToInject.push(`        <service
             android:name=".BankNotificationListenerService"
             android:label="LTMsav Bank Alert Reader"
             android:permission="android.permission.BIND_NOTIFICATION_LISTENER_SERVICE"
@@ -31,10 +44,29 @@ if(!xml.includes('BankNotificationListenerService')) {
             <intent-filter>
                 <action android:name="android.service.notification.NotificationListenerService" />
             </intent-filter>
-        </service>
-    </application>`;
-  xml = xml.replace('    </application>', serviceXml);
+        </service>`);
 }
+if (!xml.includes('ReminderReceiver')) {
+  servicesToInject.push(`        <receiver
+            android:name=".ReminderReceiver"
+            android:exported="false" />`);
+}
+if (servicesToInject.length > 0) {
+  if (!/<\/application>/.test(xml)) throw Error('Missing </application> in AndroidManifest.xml');
+  xml = xml.replace(/<\/application>/, `${servicesToInject.join('\n')}\n    </application>`);
+}
+
+// Inject ACTION_SEND image/* intent-filter into MainActivity for receipt scanning
+if (!xml.includes('android.intent.action.SEND')) {
+  const sendFilter = `            <intent-filter>
+                <action android:name="android.intent.action.SEND" />
+                <category android:name="android.intent.category.DEFAULT" />
+                <data android:mimeType="image/*" />
+            </intent-filter>
+        </activity>`;
+  xml = xml.replace(/(<activity[^>]*MainActivity[\s\S]*?)<\/activity>/, `$1${sendFilter}`);
+}
+
 fs.writeFileSync(manifest,xml);
 if(fs.existsSync('google-services.json')) {
   fs.copyFileSync('google-services.json', `${app}/google-services.json`);

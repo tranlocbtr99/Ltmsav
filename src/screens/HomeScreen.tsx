@@ -17,6 +17,7 @@ import { Account, Category, InvestmentHolding, Transaction } from '../types';
 import { summarizePortfolio } from '../services/portfolioCalc';
 import { DynamicIcon } from '../components/DynamicIcon';
 import { GlassPanel, GlassTabs, Row, SectionLabel, formatCompact, formatVnd } from '../ui/glass';
+import { CardEmvChip, EditorialHeroCard, IllustratedEmptyState, ScenicForecastCard } from '../ui/Artwork';
 import { ScreenId } from '../ui/Shell';
 
 type Period = 'd' | 'w' | 'm' | 'q' | 'y';
@@ -65,6 +66,8 @@ interface HomeScreenProps {
   transactions: Transaction[];
   investments: InvestmentHolding[];
   pendingBankCount: number;
+  forecastMinBalance?: number;
+  forecastAlertCount?: number;
   assetsHidden: boolean;
   onToggleHidden: () => void;
   onOpenAdd: () => void;
@@ -95,6 +98,8 @@ export const HomeScreen: React.FC<HomeScreenProps> = ({
   transactions,
   investments,
   pendingBankCount,
+  forecastMinBalance,
+  forecastAlertCount = 0,
   assetsHidden,
   onToggleHidden,
   onOpenAdd,
@@ -285,40 +290,75 @@ export const HomeScreen: React.FC<HomeScreenProps> = ({
 
   return (
     <div className="space-y-4 lg-enter">
-      {/* 1. Centered Revolut / iOS 26 Clear Glass Hero */}
-      <GlassPanel padded className="text-center space-y-2 relative">
+      {/* 0. AeroIsland Floating Alert Pill for Pending Bank Notifications */}
+      {pendingBankCount > 0 && (
+        <button
+          type="button"
+          onClick={onOpenPending}
+          className="fg-island"
+        >
+          <span className="inline-flex items-center gap-2 min-w-0">
+            <span className="w-6 h-6 rounded-full bg-rose-500 text-white flex items-center justify-center shrink-0">
+              <BellRing size={13} />
+            </span>
+            <span className="text-[12.5px] font-bold truncate">
+              {pendingBankCount} biến động ngân hàng chờ duyệt
+            </span>
+          </span>
+          <span className="text-[11px] font-bold px-2.5 py-0.5 rounded-full bg-white/15 shrink-0">
+            Duyệt →
+          </span>
+        </button>
+      )}
+
+      {/* 1. Art-Directed Illustrated Balance Hero */}
+      <EditorialHeroCard className="text-center space-y-2.5">
         <button
           type="button"
           onClick={onToggleHidden}
           aria-label={assetsHidden ? 'Hiện số dư' : 'Ẩn số dư'}
-          className="absolute right-3.5 top-3.5 w-8 h-8 rounded-full bg-[var(--glass-well)] flex items-center justify-center text-[var(--fg-muted)]"
+          className="absolute right-0 top-0 w-8 h-8 rounded-full bg-white/15 hover:bg-white/25 backdrop-blur-md flex items-center justify-center text-white/90 fg-press"
         >
           {assetsHidden ? <EyeOff size={15} /> : <Eye size={15} />}
         </button>
 
-        <p className="text-[12px] font-semibold uppercase tracking-wider text-[var(--fg-muted)]">
+        <p className="text-[11.5px] font-bold uppercase tracking-[0.12em] text-white/80">
           Số dư khả dụng
         </p>
-        <div className="text-[clamp(1.75rem,8vw,2.25rem)] leading-[1.08] font-extrabold tracking-[-0.035em] text-[var(--fg)] tabular-nums truncate">
+        <div className="text-[clamp(1.8rem,8vw,2.35rem)] leading-[1.08] font-extrabold tracking-[-0.035em] text-white tabular-nums truncate drop-shadow-sm">
           {formatVnd(balances.available, assetsHidden)}
         </div>
+        {balances.investVal > 0 && (
+          <p className="text-[11.5px] font-semibold text-white/85 tabular-nums">
+            + Đầu tư {formatCompact(balances.investVal, assetsHidden)}
+          </p>
+        )}
 
-        <div className="flex flex-wrap items-center justify-center gap-x-3 gap-y-1 pt-1 text-[12px] font-semibold tabular-nums">
-          <span className="inline-flex items-center gap-1" style={{ color: 'var(--income)' }}>
-            <TrendingUp size={13} /> +{formatCompact(monthStats.income, assetsHidden)}
-          </span>
-          <span className="text-[var(--fg-faint)]">•</span>
-          <span className="inline-flex items-center gap-1" style={{ color: 'var(--expense)' }}>
-            <TrendingDown size={13} /> −{formatCompact(monthStats.expense, assetsHidden)}
-          </span>
-          {balances.investVal > 0 && (
-            <>
-              <span className="text-[var(--fg-faint)]">•</span>
-              <span className="text-[var(--fg-muted)]">Đầu tư {formatCompact(balances.investVal, assetsHidden)}</span>
-            </>
-          )}
+        <div className="grid grid-cols-2 gap-2 pt-2">
+          <div className="fg-cashflow-pill" style={{ background: 'linear-gradient(135deg, rgba(5,150,105,0.78), rgba(16,185,129,0.58))' }}>
+            <img src="/illustrations/cashflow-income-bg.svg" alt="" aria-hidden="true" />
+            <div className="relative z-10">
+              <p className="text-[10.5px] font-semibold text-white/85 inline-flex items-center gap-1">
+                <TrendingUp size={12} /> Thu tháng này
+              </p>
+              <p className="text-[14.5px] font-extrabold text-white tabular-nums truncate mt-0.5">
+                +{formatCompact(monthStats.income, assetsHidden)}
+              </p>
+            </div>
+          </div>
+          <div className="fg-cashflow-pill" style={{ background: 'linear-gradient(135deg, rgba(190,18,60,0.78), rgba(225,29,72,0.58))' }}>
+            <img src="/illustrations/cashflow-expense-bg.svg" alt="" aria-hidden="true" />
+            <div className="relative z-10">
+              <p className="text-[10.5px] font-semibold text-white/85 inline-flex items-center gap-1">
+                <TrendingDown size={12} /> Chi tháng này
+              </p>
+              <p className="text-[14.5px] font-extrabold text-white tabular-nums truncate mt-0.5">
+                −{formatCompact(monthStats.expense, assetsHidden)}
+              </p>
+            </div>
+          </div>
         </div>
-      </GlassPanel>
+      </EditorialHeroCard>
 
       {/* 2. Revolut / iOS Control Center 4 Circular Glass Action Orbs */}
       <div className="grid grid-cols-4 gap-2 text-center">
@@ -365,22 +405,27 @@ export const HomeScreen: React.FC<HomeScreenProps> = ({
                 key={acc.id}
                 type="button"
                 onClick={() => onNavigate('assets')}
-                className="lg-wallet-card text-left text-white"
+                className="lg-wallet-card relative overflow-hidden text-left text-white"
                 style={{
                   background: CARD_GRADIENTS[acc.type] || CARD_GRADIENTS.bank,
                   backdropFilter: 'blur(16px) saturate(180%)',
                   WebkitBackdropFilter: 'blur(16px) saturate(180%)',
                 }}
               >
-                <div className="flex items-center justify-between gap-2">
-                  <span className="w-8 h-8 rounded-full bg-white/20 flex items-center justify-center backdrop-blur-sm">
+                <img
+                  src="/illustrations/card-mesh-pattern.svg"
+                  alt=""
+                  aria-hidden="true"
+                  className="absolute inset-0 w-full h-full object-cover opacity-30 mix-blend-screen pointer-events-none"
+                />
+                <div className="relative z-10 flex items-center justify-between gap-2">
+                  <CardEmvChip className="h-5" />
+                  <span className="text-[10px] font-bold uppercase tracking-wider text-white/95 drop-shadow-[0_1px_2px_rgba(0,0,0,0.45)] inline-flex items-center gap-1">
                     <AccountIcon type={acc.type} />
-                  </span>
-                  <span className="text-[10.5px] font-semibold uppercase tracking-wider text-white/95 drop-shadow-[0_1px_2px_rgba(0,0,0,0.45)]">
                     {acc.type === 'savings' ? 'Tiết kiệm' : acc.type === 'bank' ? 'Ngân hàng' : acc.type === 'credit' ? 'Tín dụng' : acc.type === 'wallet' ? 'Ví ĐT' : 'Tiền mặt'}
                   </span>
                 </div>
-                <div>
+                <div className="relative z-10">
                   <div className="text-[12px] font-semibold text-white/95 drop-shadow-[0_1px_2px_rgba(0,0,0,0.45)] truncate">{acc.name}</div>
                   <div className="text-[18px] font-extrabold text-white drop-shadow-[0_1px_3px_rgba(0,0,0,0.5)] tabular-nums tracking-tight mt-0.5 truncate">
                     {formatVnd(acc.balance, assetsHidden)}
@@ -517,6 +562,15 @@ export const HomeScreen: React.FC<HomeScreenProps> = ({
         </GlassPanel>
       )}
 
+      {/* 4b. Scenic FrostForecast 30-day Cashflow Card */}
+      {typeof forecastMinBalance === 'number' && !assetsHidden && (
+        <ScenicForecastCard
+          minBalance={forecastMinBalance}
+          alertCount={forecastAlertCount}
+          onOpen={() => onNavigate('plan')}
+        />
+      )}
+
       {/* 5. Recent Transactions Glass Sheet */}
       <div>
         <SectionLabel
@@ -528,13 +582,25 @@ export const HomeScreen: React.FC<HomeScreenProps> = ({
         >
           Giao dịch gần nhất
         </SectionLabel>
-        <GlassPanel divided>
-          {recentTx.length === 0 ? (
-            <div className="p-6 text-center text-[13px] text-[var(--fg-muted)]">
-              Chưa có giao dịch nào. Bấm “Ghi nhanh” để bắt đầu.
-            </div>
-          ) : (
-            recentTx.map(tx => {
+        {recentTx.length === 0 ? (
+          <IllustratedEmptyState
+            imageSrc="/illustrations/empty-transactions.svg"
+            title="Chưa có giao dịch nào"
+            description="Bấm “Ghi nhanh”, đọc giọng nói hoặc quét hóa đơn để bắt đầu theo dõi."
+            action={
+              <button
+                type="button"
+                onClick={onOpenAdd}
+                className="h-9 px-4 rounded-full text-[13px] font-bold text-white fg-press"
+                style={{ background: 'linear-gradient(135deg, var(--accent), var(--accent-2))' }}
+              >
+                + Ghi nhanh
+              </button>
+            }
+          />
+        ) : (
+          <GlassPanel divided>
+            {recentTx.map(tx => {
               const cat = catMap.get(tx.categoryId);
               const isInc = tx.type === 'income';
               const isTr = tx.type === 'transfer';
@@ -562,9 +628,9 @@ export const HomeScreen: React.FC<HomeScreenProps> = ({
                   }
                 />
               );
-            })
-          )}
-        </GlassPanel>
+            })}
+          </GlassPanel>
+        )}
       </div>
     </div>
   );

@@ -24,6 +24,7 @@ import { ShareBalanceSection } from '../components/ShareBalanceSection';
 import { CategoryManager } from '../components/CategoryManager';
 import { checkAppUpdate, AppUpdateInfo } from '../services/updateManager';
 import { GlassButton, GlassPanel, Row, SectionLabel, Sheet } from '../ui/glass';
+import { EditorialBanner } from '../ui/Artwork';
 import release from '../../release.json';
 
 interface ProfileScreenProps extends CategoryActions {
@@ -127,22 +128,21 @@ export const ProfileScreen: React.FC<ProfileScreenProps> = ({
         <h1 className="text-[26px] font-bold tracking-[-0.03em] text-[var(--fg)]">Hồ sơ & Cài đặt</h1>
       </div>
 
-      {/* HyperTheme VN-style Glass Identity Card */}
-      <GlassPanel padded className="flex items-center gap-3.5">
-        <img
-          src="/logo.png"
-          alt="LTMsav"
-          className="w-13 h-13 rounded-2xl border border-[var(--glass-border)] bg-[var(--glass-control)] p-1.5"
-        />
-        <div className="min-w-0 flex-1">
-          <div className="text-[18px] font-bold text-[var(--fg)] truncate">
-            {settings.userProfile?.displayName || 'LTMsav Personal'}
-          </div>
-          <div className="text-[12px] text-[var(--fg-muted)]">
-            v{release.versionName} · Offline-first · Schema v8
-          </div>
-        </div>
-      </GlassPanel>
+      {/* Illustrated Brand Identity Card */}
+      <EditorialBanner
+        imageSrc="/illustrations/payment-banner.svg"
+        eyebrow="LTMsav Personal Finance"
+        title={settings.userProfile?.displayName || 'LTMsav Personal'}
+        subtitle={`v${release.versionName} · Offline-first · Schema v9`}
+        accent="linear-gradient(135deg, #0b2559, #0f4fb8)"
+        right={
+          <img
+            src="/logo.png"
+            alt="LTMsav"
+            className="w-12 h-12 rounded-2xl border border-white/40 bg-white/15 backdrop-blur-md p-1.5"
+          />
+        }
+      />
 
       {/* LTMsav Cloud (D1 1-latest-backup + E2E AES-GCM-256) */}
       <CloudProfileSection

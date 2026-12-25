@@ -136,6 +136,7 @@ export function mergeBackupPayloads(localRawJson: string, remoteRawJson: string)
     debts: mergeById(localData.debts, remoteData.debts),
     investments: mergeById(localData.investments, remoteData.investments),
     recurringRules: mergeById(localData.recurringRules, remoteData.recurringRules),
+    savingsGoals: mergeById(localData.savingsGoals, remoteData.savingsGoals),
     budgets: Array.from(budgetMap.values()),
     // Preserve device-local settings (cloudToken, PIN, theme, Gemini API key)
     settings: localData.settings,
@@ -155,6 +156,7 @@ export function mergeBackupPayloads(localRawJson: string, remoteRawJson: string)
       JSON.stringify(mergedTransactions) !== JSON.stringify(localTxs) ||
       JSON.stringify(mergedData.debts) !== JSON.stringify(localData.debts || []) ||
       JSON.stringify(mergedData.investments) !== JSON.stringify(localData.investments || []) ||
+      JSON.stringify(mergedData.savingsGoals) !== JSON.stringify(localData.savingsGoals || []) ||
       JSON.stringify(mergedData.budgets) !== JSON.stringify(localData.budgets || []);
   }
 
@@ -165,6 +167,7 @@ export function mergeBackupPayloads(localRawJson: string, remoteRawJson: string)
     JSON.stringify(mergedTransactions) !== JSON.stringify(remoteTxs) ||
     JSON.stringify(mergedData.debts) !== JSON.stringify(remoteData.debts || []) ||
     JSON.stringify(mergedData.investments) !== JSON.stringify(remoteData.investments || []) ||
+    JSON.stringify(mergedData.savingsGoals) !== JSON.stringify(remoteData.savingsGoals || []) ||
     JSON.stringify(mergedData.budgets) !== JSON.stringify(remoteData.budgets || []);
 
   const mergedPkg = {
