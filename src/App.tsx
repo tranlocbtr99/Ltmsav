@@ -114,20 +114,36 @@ export const App: React.FC = () => {
     });
   }, []);
 
-  // Sync CSS dark class, meta theme-color, AND native Android status/nav bar icon colors
+  // Sync CSS dark class, visualTheme attribute, meta theme-color, AND native Android status/nav bar icon colors
   useEffect(() => {
     const media = window.matchMedia('(prefers-color-scheme: dark)');
     const apply = () => {
       const dark = settings.theme === 'dark' || (settings.theme === 'system' && media.matches);
+      const vtheme =
+        settings.visualTheme && settings.visualTheme !== 'auto'
+          ? settings.visualTheme
+          : dark
+            ? 'obsidian-gold'
+            : 'glacier';
       setIsDark(dark);
       document.documentElement.classList.toggle('dark', dark);
-      document.querySelector('meta[name="theme-color"]')?.setAttribute('content', dark ? '#07090f' : '#eef2f9');
+      document.documentElement.setAttribute('data-vtheme', vtheme);
+      const themeColor = dark
+        ? vtheme === 'obsidian-gold'
+          ? '#07080d'
+          : '#060a14'
+        : vtheme === 'emerald-prestige'
+          ? '#e8f4ef'
+          : vtheme === 'aurora-violet'
+            ? '#efeafd'
+            : '#e9f0fb';
+      document.querySelector('meta[name="theme-color"]')?.setAttribute('content', themeColor);
       void syncSystemBarsTheme(dark);
     };
     apply();
     media.addEventListener('change', apply);
     return () => media.removeEventListener('change', apply);
-  }, [settings.theme]);
+  }, [settings.theme, settings.visualTheme]);
 
   // Always sync BankCapture config & check pending notifications / shared receipt on mount & foreground
   useEffect(() => {
@@ -365,6 +381,7 @@ export const App: React.FC = () => {
             pendingBankCount={pendingCount}
             forecastMinBalance={homeForecast.minBalance}
             forecastAlertCount={homeForecast.alerts.length}
+            forecastSeries={homeForecast.dailyForecasts.map(d => d.balance)}
             assetsHidden={assetsHidden}
             onToggleHidden={toggleHidden}
             onOpenAdd={() => setIsAddOpen(true)}

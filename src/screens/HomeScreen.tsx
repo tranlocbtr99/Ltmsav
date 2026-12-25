@@ -6,10 +6,6 @@ import {
   Sparkles,
   BellRing,
   Wallet,
-  Landmark,
-  CreditCard,
-  PiggyBank,
-  Banknote,
   TrendingUp,
   TrendingDown,
 } from 'lucide-react';
@@ -17,7 +13,7 @@ import { Account, Category, InvestmentHolding, Transaction } from '../types';
 import { summarizePortfolio } from '../services/portfolioCalc';
 import { DynamicIcon } from '../components/DynamicIcon';
 import { GlassPanel, GlassTabs, Row, SectionLabel, formatCompact, formatVnd } from '../ui/glass';
-import { CardEmvChip, EditorialHeroCard, IllustratedEmptyState, ScenicForecastCard } from '../ui/Artwork';
+import { EditorialHeroCard, IllustratedEmptyState, MetalBankCard, ScenicForecastCard } from '../ui/Artwork';
 import { ScreenId } from '../ui/Shell';
 
 type Period = 'd' | 'w' | 'm' | 'q' | 'y';
@@ -68,6 +64,7 @@ interface HomeScreenProps {
   pendingBankCount: number;
   forecastMinBalance?: number;
   forecastAlertCount?: number;
+  forecastSeries?: number[];
   assetsHidden: boolean;
   onToggleHidden: () => void;
   onOpenAdd: () => void;
@@ -76,21 +73,7 @@ interface HomeScreenProps {
   onOpenPending: () => void;
 }
 
-const CARD_GRADIENTS: Record<Account['type'], string> = {
-  bank: 'linear-gradient(135deg, rgba(3,105,161,0.66), rgba(29,78,216,0.72))',
-  cash: 'linear-gradient(135deg, rgba(4,120,87,0.66), rgba(6,95,70,0.72))',
-  savings: 'linear-gradient(135deg, rgba(109,40,217,0.66), rgba(76,29,149,0.72))',
-  wallet: 'linear-gradient(135deg, rgba(190,24,93,0.66), rgba(157,23,77,0.72))',
-  credit: 'linear-gradient(135deg, rgba(30,41,59,0.68), rgba(15,23,42,0.74))',
-};
 
-const AccountIcon: React.FC<{ type: Account['type'] }> = ({ type }) => {
-  if (type === 'bank') return <Landmark size={16} />;
-  if (type === 'savings') return <PiggyBank size={16} />;
-  if (type === 'credit') return <CreditCard size={16} />;
-  if (type === 'wallet') return <Wallet size={16} />;
-  return <Banknote size={16} />;
-};
 
 export const HomeScreen: React.FC<HomeScreenProps> = ({
   accounts,
@@ -100,6 +83,7 @@ export const HomeScreen: React.FC<HomeScreenProps> = ({
   pendingBankCount,
   forecastMinBalance,
   forecastAlertCount = 0,
+  forecastSeries,
   assetsHidden,
   onToggleHidden,
   onOpenAdd,
@@ -311,53 +295,97 @@ export const HomeScreen: React.FC<HomeScreenProps> = ({
         </button>
       )}
 
-      {/* 1. Art-Directed Illustrated Balance Hero */}
-      <EditorialHeroCard className="text-center space-y-2.5">
-        <button
-          type="button"
-          onClick={onToggleHidden}
-          aria-label={assetsHidden ? 'Hiện số dư' : 'Ẩn số dư'}
-          className="absolute right-0 top-0 w-8 h-8 rounded-full bg-white/15 hover:bg-white/25 backdrop-blur-md flex items-center justify-center text-white/90 fg-press"
-        >
-          {assetsHidden ? <EyeOff size={15} /> : <Eye size={15} />}
-        </button>
-
-        <p className="text-[11.5px] font-bold uppercase tracking-[0.12em] text-white/80">
-          Số dư khả dụng
-        </p>
-        <div className="text-[clamp(1.8rem,8vw,2.35rem)] leading-[1.08] font-extrabold tracking-[-0.035em] text-white tabular-nums truncate drop-shadow-sm">
-          {formatVnd(balances.available, assetsHidden)}
+      {/* 1. Grand Luxury Wealth Hero Stage */}
+      <EditorialHeroCard className="space-y-3">
+        <div className="flex items-center justify-between gap-2">
+          <div className="flex items-center gap-2 min-w-0 flex-wrap">
+            <p className="text-[11px] font-bold uppercase tracking-[0.13em] text-white/82">
+              Số dư khả dụng
+            </p>
+            {monthStats.income > 0 && !assetsHidden && (
+              <span className="px-2 py-0.5 rounded-full bg-white/16 border border-white/28 backdrop-blur-md text-[10px] font-bold text-white tabular-nums">
+                Tiết kiệm {Math.max(0, Math.round(((monthStats.income - monthStats.expense) / monthStats.income) * 100))}%
+              </span>
+            )}
+          </div>
+          <button
+            type="button"
+            onClick={onToggleHidden}
+            aria-label={assetsHidden ? 'Hiện số dư' : 'Ẩn số dư'}
+            className="w-8 h-8 rounded-full bg-white/16 hover:bg-white/26 border border-white/28 backdrop-blur-md flex items-center justify-center text-white shrink-0 fg-press"
+          >
+            {assetsHidden ? <EyeOff size={15} /> : <Eye size={15} />}
+          </button>
         </div>
-        {balances.investVal > 0 && (
-          <p className="text-[11.5px] font-semibold text-white/85 tabular-nums">
-            + Đầu tư {formatCompact(balances.investVal, assetsHidden)}
-          </p>
-        )}
 
-        <div className="grid grid-cols-2 gap-2 pt-2">
-          <div className="fg-cashflow-pill" style={{ background: 'linear-gradient(135deg, rgba(5,150,105,0.78), rgba(16,185,129,0.58))' }}>
-            <img src="/illustrations/cashflow-income-bg.svg" alt="" aria-hidden="true" />
+        <div>
+          <div className="text-[clamp(2rem,9vw,2.55rem)] leading-[1.06] font-extrabold tracking-[-0.04em] text-white tabular-nums truncate drop-shadow-[0_3px_10px_rgba(0,0,0,0.45)]">
+            {formatVnd(balances.available, assetsHidden)}
+          </div>
+          {balances.investVal > 0 && (
+            <p className="text-[11.5px] font-semibold text-white/82 tabular-nums mt-1">
+              + Danh mục đầu tư {formatCompact(balances.investVal, assetsHidden)}
+            </p>
+          )}
+        </div>
+
+        <div className="grid grid-cols-2 gap-2.5 pt-0.5">
+          <div
+            className="fg-cashflow-pill"
+            style={{
+              background: 'linear-gradient(135deg, rgba(6,78,59,0.72), rgba(16,185,129,0.44))',
+              borderColor: 'rgba(110,231,183,0.45)',
+            }}
+          >
             <div className="relative z-10">
-              <p className="text-[10.5px] font-semibold text-white/85 inline-flex items-center gap-1">
+              <p className="text-[10.5px] font-semibold text-emerald-100 inline-flex items-center gap-1">
                 <TrendingUp size={12} /> Thu tháng này
               </p>
-              <p className="text-[14.5px] font-extrabold text-white tabular-nums truncate mt-0.5">
+              <p className="text-[15.5px] font-extrabold text-white tabular-nums truncate mt-0.5">
                 +{formatCompact(monthStats.income, assetsHidden)}
               </p>
             </div>
           </div>
-          <div className="fg-cashflow-pill" style={{ background: 'linear-gradient(135deg, rgba(190,18,60,0.78), rgba(225,29,72,0.58))' }}>
-            <img src="/illustrations/cashflow-expense-bg.svg" alt="" aria-hidden="true" />
+          <div
+            className="fg-cashflow-pill"
+            style={{
+              background: 'linear-gradient(135deg, rgba(136,19,55,0.74), rgba(225,29,72,0.44))',
+              borderColor: 'rgba(253,164,175,0.45)',
+            }}
+          >
             <div className="relative z-10">
-              <p className="text-[10.5px] font-semibold text-white/85 inline-flex items-center gap-1">
+              <p className="text-[10.5px] font-semibold text-rose-100 inline-flex items-center gap-1">
                 <TrendingDown size={12} /> Chi tháng này
               </p>
-              <p className="text-[14.5px] font-extrabold text-white tabular-nums truncate mt-0.5">
+              <p className="text-[15.5px] font-extrabold text-white tabular-nums truncate mt-0.5">
                 −{formatCompact(monthStats.expense, assetsHidden)}
               </p>
             </div>
           </div>
         </div>
+
+        {(monthStats.income > 0 || monthStats.expense > 0) && !assetsHidden && (() => {
+          const totalFlow = Math.max(1, monthStats.income + monthStats.expense);
+          const incPct = Math.round((monthStats.income / totalFlow) * 100);
+          return (
+            <div className="space-y-1 pt-0.5">
+              <div className="fg-ratio-track">
+                <div
+                  className="fg-ratio-fill"
+                  style={{ width: `${incPct}%`, background: 'linear-gradient(90deg, #34d399, #10b981)' }}
+                />
+                <div
+                  className="fg-ratio-fill"
+                  style={{ width: `${100 - incPct}%`, background: 'linear-gradient(90deg, #fb7185, #e11d48)' }}
+                />
+              </div>
+              <div className="flex justify-between text-[10px] font-semibold text-white/75 tabular-nums">
+                <span>Tỷ lệ Thu {incPct}%</span>
+                <span>Chi {100 - incPct}%</span>
+              </div>
+            </div>
+          );
+        })()}
       </EditorialHeroCard>
 
       {/* 2. Revolut / iOS Control Center 4 Circular Glass Action Orbs */}
@@ -401,37 +429,12 @@ export const HomeScreen: React.FC<HomeScreenProps> = ({
           </SectionLabel>
           <div className="lg-carousel">
             {activeAccounts.map(acc => (
-              <button
+              <MetalBankCard
                 key={acc.id}
-                type="button"
+                account={acc}
+                assetsHidden={assetsHidden}
                 onClick={() => onNavigate('assets')}
-                className="lg-wallet-card relative overflow-hidden text-left text-white"
-                style={{
-                  background: CARD_GRADIENTS[acc.type] || CARD_GRADIENTS.bank,
-                  backdropFilter: 'blur(16px) saturate(180%)',
-                  WebkitBackdropFilter: 'blur(16px) saturate(180%)',
-                }}
-              >
-                <img
-                  src="/illustrations/card-mesh-pattern.svg"
-                  alt=""
-                  aria-hidden="true"
-                  className="absolute inset-0 w-full h-full object-cover opacity-30 mix-blend-screen pointer-events-none"
-                />
-                <div className="relative z-10 flex items-center justify-between gap-2">
-                  <CardEmvChip className="h-5" />
-                  <span className="text-[10px] font-bold uppercase tracking-wider text-white/95 drop-shadow-[0_1px_2px_rgba(0,0,0,0.45)] inline-flex items-center gap-1">
-                    <AccountIcon type={acc.type} />
-                    {acc.type === 'savings' ? 'Tiết kiệm' : acc.type === 'bank' ? 'Ngân hàng' : acc.type === 'credit' ? 'Tín dụng' : acc.type === 'wallet' ? 'Ví ĐT' : 'Tiền mặt'}
-                  </span>
-                </div>
-                <div className="relative z-10">
-                  <div className="text-[12px] font-semibold text-white/95 drop-shadow-[0_1px_2px_rgba(0,0,0,0.45)] truncate">{acc.name}</div>
-                  <div className="text-[18px] font-extrabold text-white drop-shadow-[0_1px_3px_rgba(0,0,0,0.5)] tabular-nums tracking-tight mt-0.5 truncate">
-                    {formatVnd(acc.balance, assetsHidden)}
-                  </div>
-                </div>
-              </button>
+              />
             ))}
           </div>
         </div>
@@ -562,11 +565,12 @@ export const HomeScreen: React.FC<HomeScreenProps> = ({
         </GlassPanel>
       )}
 
-      {/* 4b. Scenic FrostForecast 30-day Cashflow Card */}
+      {/* 4b. Scenic FrostForecast 30-day Cashflow Card (Real Balance Curve) */}
       {typeof forecastMinBalance === 'number' && !assetsHidden && (
         <ScenicForecastCard
           minBalance={forecastMinBalance}
           alertCount={forecastAlertCount}
+          points={forecastSeries}
           onOpen={() => onNavigate('plan')}
         />
       )}
@@ -584,7 +588,7 @@ export const HomeScreen: React.FC<HomeScreenProps> = ({
         </SectionLabel>
         {recentTx.length === 0 ? (
           <IllustratedEmptyState
-            imageSrc="/illustrations/empty-transactions.svg"
+            imageSrc="/art/empty-glass-vault.jpg"
             title="Chưa có giao dịch nào"
             description="Bấm “Ghi nhanh”, đọc giọng nói hoặc quét hóa đơn để bắt đầu theo dõi."
             action={

@@ -8,7 +8,7 @@ import { generateCashflowForecast } from '../services/forecastEngine';
 import { dueDates, occurrenceNote } from '../services/recurrence';
 import { SmartBudgetPanel } from '../components/SmartBudgetPanel';
 import { EmptyState, GlassButton, GlassPanel, GlassTabs, Row, Sheet, formatCompact, formatVnd } from '../ui/glass';
-import { EditorialBanner, IllustratedEmptyState, ScenicPotCard } from '../ui/Artwork';
+import { EditorialBanner, IllustratedEmptyState, ScenicForecastCard, ScenicPotCard } from '../ui/Artwork';
 
 const WEEKDAY_LABELS = ['CN', 'T2', 'T3', 'T4', 'T5', 'T6', 'T7'];
 
@@ -234,7 +234,7 @@ export const PlanScreen: React.FC<PlanScreenProps> = ({
         value={sub}
         onChange={setSub}
         options={[
-          { value: 'budgets', label: 'Ngân sách' },
+          { value: 'budgets', label: 'Hạn mức' },
           { value: 'goals', label: savingsGoals.length ? `Hũ (${savingsGoals.length})` : 'Tiết kiệm' },
           { value: 'recurring', label: 'Định kỳ' },
           { value: 'forecast', label: 'Dự báo' },
@@ -280,7 +280,7 @@ export const PlanScreen: React.FC<PlanScreenProps> = ({
 
           {budgetMetrics.length === 0 ? (
             <IllustratedEmptyState
-              imageSrc="/illustrations/empty-budgets.svg"
+              imageSrc="/art/empty-glass-vault.jpg"
               title="Chưa thiết lập ngân sách tháng"
               description="Đặt hạn mức theo danh mục để AI theo dõi tốc độ chi tiêu."
               action={<GlassButton variant="primary" size="sm" onClick={() => setAddBudgetOpen(true)}>Tạo ngân sách</GlassButton>}
@@ -324,7 +324,7 @@ export const PlanScreen: React.FC<PlanScreenProps> = ({
         <div className="space-y-3">
           {savingsGoals.length === 0 ? (
             <IllustratedEmptyState
-              imageSrc="/illustrations/empty-budgets.svg"
+              imageSrc="/art/empty-glass-vault.jpg"
               title="Chưa có hũ tiết kiệm nào"
               description="Tạo mục tiêu (quỹ dự phòng, mua laptop, du lịch...) để theo dõi tiến độ trực quan."
               action={<GlassButton variant="primary" size="sm" onClick={() => setAddGoalOpen(true)}>Tạo hũ tiết kiệm</GlassButton>}
@@ -487,6 +487,12 @@ export const PlanScreen: React.FC<PlanScreenProps> = ({
 
       {sub === 'forecast' && (
         <div className="space-y-3">
+          <ScenicForecastCard
+            minBalance={forecast.minBalance}
+            alertCount={forecast.alerts.length}
+            points={forecast.dailyForecasts.map(d => d.balance)}
+            onOpen={() => {}}
+          />
           <GlassPanel>
             <div className="grid grid-cols-3 lg-divide-x text-center">
               <div className="p-3.5 min-w-0">

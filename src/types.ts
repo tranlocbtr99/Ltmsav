@@ -246,6 +246,7 @@ export interface AppSettings {
   pinCode: string;
   biometricEnabled: boolean;
   theme: 'dark' | 'light' | 'system';
+  visualTheme?: 'auto' | 'glacier' | 'obsidian-gold' | 'emerald-prestige' | 'aurora-violet';
   autoBackupOnUpdate?: boolean;
   storagePersistent?: boolean;
   lastBackupDate?: string;

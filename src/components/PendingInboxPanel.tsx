@@ -71,6 +71,7 @@ export const PendingInboxPanel: React.FC<PendingInboxPanelProps> = ({
   const [selectedTypes, setSelectedTypes] = useState<Record<string, 'expense' | 'income'>>({});
   const [stampedMap, setStampedMap] = useState<Record<string, 'approved' | 'ignored'>>({});
   const [debugOpen, setDebugOpen] = useState(false);
+  const [controlsOpen, setControlsOpen] = useState(() => Boolean(status && !status.permissionGranted));
 
   const permGranted = status?.permissionGranted ?? false;
   const connected = status?.listenerConnected ?? false;
@@ -129,69 +130,88 @@ export const PendingInboxPanel: React.FC<PendingInboxPanelProps> = ({
 
   return (
     <div className="space-y-3">
-      {/* Control & Permission Status Panel */}
-      <GlassPanel padded className="space-y-3">
+      {/* Compact 1-Row Control & Permission Status Bar (keeps ticket above the fold) */}
+      <GlassPanel padded className="space-y-2.5">
         <div className="flex items-center justify-between gap-2">
           <div className="flex items-center gap-2 min-w-0">
-            <BellRing className="w-4 h-4 shrink-0" style={{ color: 'var(--accent)' }} />
-            <h3 className="text-[14px] font-bold text-[var(--fg)] truncate">
-              Biến động chờ duyệt ({pending.length})
-            </h3>
+            <span
+              className="w-7 h-7 rounded-full flex items-center justify-center shrink-0"
+              style={{ background: statusBadge.bg, color: statusBadge.color }}
+              title={statusBadge.label}
+            >
+              <StatusIcon className="w-3.5 h-3.5" />
+            </span>
+            <div className="min-w-0">
+              <h3 className="text-[13.5px] font-bold text-[var(--fg)] truncate leading-tight">
+                Biến động chờ duyệt ({pending.length})
+              </h3>
+              <p className="text-[10.5px] font-medium truncate" style={{ color: statusBadge.color }}>
+                {statusBadge.label}
+              </p>
+            </div>
           </div>
-          <GlassButton size="sm" onClick={onSyncNow}>
-            <RefreshCw className="w-3.5 h-3.5" /> Quét ngay
-          </GlassButton>
-        </div>
-
-        <div
-          className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full text-[11.5px] font-semibold"
-          style={{ background: statusBadge.bg, color: statusBadge.color }}
-        >
-          <StatusIcon className="w-3.5 h-3.5 shrink-0" />
-          <span>{statusBadge.label}</span>
-        </div>
-
-        <p className="text-[12px] text-[var(--fg-muted)] leading-relaxed">
-          Chỉ đọc thông báo đẩy từ app ngân hàng/ví VN (không xin quyền <code>READ_SMS</code> hay Trợ năng). Xử lý 100% cục bộ trên máy.
-        </p>
-
-        <div className="flex flex-wrap gap-2">
-          <GlassButton
-            size="sm"
-            variant={captureEnabled ? 'primary' : 'clear'}
-            onClick={onToggleCapture}
-          >
-            {captureEnabled ? 'Đang bật tự động bắt' : 'Bật tự động bắt'}
-          </GlassButton>
-          <GlassButton
-            size="sm"
-            variant={includeSms ? 'primary' : 'clear'}
-            onClick={onToggleIncludeSms}
-          >
-            <MessageSquareText className="w-3.5 h-3.5" />
-            {includeSms ? 'Bắt cả SMS NH' : 'Chỉ app NH'}
-          </GlassButton>
-          <GlassButton size="sm" onClick={onOpenSettings}>
-            <ShieldCheck className="w-3.5 h-3.5" /> Quyền thông báo
-          </GlassButton>
-          {items.length > pending.length && (
-            <GlassButton size="sm" onClick={onClearResolved}>
-              Dọn đã xử lý
+          <div className="flex items-center gap-1.5 shrink-0">
+            <GlassButton size="sm" onClick={onSyncNow} aria-label="Quét ngay">
+              <RefreshCw className="w-3.5 h-3.5" /> Quét
             </GlassButton>
-          )}
+            <button
+              type="button"
+              onClick={() => setControlsOpen(v => !v)}
+              aria-expanded={controlsOpen}
+              aria-label="Mở rộng cài đặt bắt thông báo"
+              className="h-9 px-2.5 rounded-full bg-[var(--glass-well)] border border-[var(--glass-border-outer)] text-[11.5px] font-semibold text-[var(--fg)] inline-flex items-center gap-1 fg-press"
+            >
+              <span>Cài đặt</span>
+              {controlsOpen ? <ChevronUp className="w-3.5 h-3.5" /> : <ChevronDown className="w-3.5 h-3.5" />}
+            </button>
+          </div>
         </div>
 
-        {status && !permGranted && (
-          <div
-            className="rounded-2xl p-3 text-[11.5px] leading-relaxed space-y-1 border"
-            style={{ background: 'rgba(217,119,6,0.08)', borderColor: 'rgba(217,119,6,0.28)', color: 'var(--fg)' }}
-          >
-            <p className="font-bold">Hướng dẫn bật quyền trên Android 13+ / Xiaomi / Oppo / Samsung:</p>
-            <p className="text-[var(--fg-muted)]">
-              1. Nếu bị mờ nút bật: vào <strong>Cài đặt → Ứng dụng → LTMsav → dấu ⋮ → Cho phép cài đặt bị hạn chế</strong>.<br />
-              2. Quay lại bấm <strong>Quyền thông báo</strong> → bật <strong>LTMsav Bank Alert Reader</strong>.<br />
-              3. Đặt Pin LTMsav thành <strong>Không hạn chế</strong> để máy không tắt dịch vụ nền.
+        {(controlsOpen || (status && !permGranted)) && (
+          <div className="space-y-2.5 pt-2 border-t border-[var(--glass-border-outer)]">
+            <p className="text-[11.5px] text-[var(--fg-muted)] leading-relaxed">
+              Chỉ đọc thông báo đẩy từ app ngân hàng/ví VN (không xin quyền <code>READ_SMS</code> hay Trợ năng). Xử lý 100% cục bộ trên máy.
             </p>
+
+            <div className="flex flex-wrap gap-2">
+              <GlassButton
+                size="sm"
+                variant={captureEnabled ? 'primary' : 'clear'}
+                onClick={onToggleCapture}
+              >
+                {captureEnabled ? 'Đang bật tự động bắt' : 'Bật tự động bắt'}
+              </GlassButton>
+              <GlassButton
+                size="sm"
+                variant={includeSms ? 'primary' : 'clear'}
+                onClick={onToggleIncludeSms}
+              >
+                <MessageSquareText className="w-3.5 h-3.5" />
+                {includeSms ? 'Bắt cả SMS NH' : 'Chỉ app NH'}
+              </GlassButton>
+              <GlassButton size="sm" onClick={onOpenSettings}>
+                <ShieldCheck className="w-3.5 h-3.5" /> Quyền thông báo
+              </GlassButton>
+              {items.length > pending.length && (
+                <GlassButton size="sm" onClick={onClearResolved}>
+                  Dọn đã xử lý
+                </GlassButton>
+              )}
+            </div>
+
+            {status && !permGranted && (
+              <div
+                className="rounded-2xl p-3 text-[11.5px] leading-relaxed space-y-1 border"
+                style={{ background: 'rgba(217,119,6,0.08)', borderColor: 'rgba(217,119,6,0.28)', color: 'var(--fg)' }}
+              >
+                <p className="font-bold">Hướng dẫn bật quyền trên Android 13+ / Xiaomi / Oppo / Samsung:</p>
+                <p className="text-[var(--fg-muted)]">
+                  1. Nếu bị mờ nút bật: vào <strong>Cài đặt → Ứng dụng → LTMsav → dấu ⋮ → Cho phép cài đặt bị hạn chế</strong>.<br />
+                  2. Quay lại bấm <strong>Quyền thông báo</strong> → bật <strong>LTMsav Bank Alert Reader</strong>.<br />
+                  3. Đặt Pin LTMsav thành <strong>Không hạn chế</strong> để máy không tắt dịch vụ nền.
+                </p>
+              </div>
+            )}
           </div>
         )}
       </GlassPanel>
@@ -199,7 +219,7 @@ export const PendingInboxPanel: React.FC<PendingInboxPanelProps> = ({
       {/* ExpenseInbox Perforated Paper Ticket Queue */}
       {pending.length === 0 ? (
         <IllustratedEmptyState
-          imageSrc="/illustrations/payment-banner.svg"
+          imageSrc="/art/empty-glass-vault.jpg"
           title="Không có biến động chờ duyệt"
           description="Khi có thông báo +/- hoặc nhận/thanh toán từ ngân hàng, phiếu duyệt có thể đổi Thu/Chi & khớp số dư sẽ hiện ở đây."
         />

@@ -181,10 +181,13 @@ try {
   // Light mode interactive flow checks
   await page.evaluate(() => document.documentElement.classList.remove('dark'));
 
-  // 1. AeroIsland -> ExpenseInbox -> Chi/Thu toggle -> Balance sync approve
+  // 1. Grand Wealth Hero Artwork check -> AeroIsland -> ExpenseInbox -> Chi/Thu toggle -> Balance sync approve
   await nav.getByRole('button', { name: /Trang chủ/ }).click();
-  const homeImgs = await page.locator('img[src^="/illustrations/"]').count();
-  assert.ok(homeImgs >= 3, `Expected illustrated SVGs on Home, got ${homeImgs}`);
+  const artStats = await page.evaluate(() => {
+    const imgs = [...document.querySelectorAll('img[src^="/art/"]')];
+    return { total: imgs.length, loaded: imgs.filter(i => i.complete && i.naturalWidth > 0).length };
+  });
+  assert.ok(artStats.total >= 3 && artStats.loaded >= 3, `Expected loaded /art/ images on Home, got ${JSON.stringify(artStats)}`);
   await page.getByText(/1 biến động ngân hàng chờ duyệt/).waitFor();
   await page.getByText(/Dự báo dòng tiền 30 ngày/).waitFor();
   await page.getByText(/1 biến động ngân hàng chờ duyệt/).click();
@@ -208,12 +211,17 @@ try {
   assert.equal(await flipBtn.getAttribute('aria-pressed'), 'true');
   await page.screenshot({ animations: 'disabled', path: 'ui-proof/v7/lustre-wallet-flipped.png' });
 
-  // 3. SavingsPots & Local Reminders on Plan screen
+  // 3. SavingsPots & Plan tab non-truncation check
   await nav.getByRole('button', { name: /Kế hoạch/ }).click();
-  await page.getByRole('group', { name: 'Phân mục kế hoạch' }).getByRole('button', { name: /Hũ \(1\)/ }).click();
+  const planTabs = page.getByRole('group', { name: 'Phân mục kế hoạch' });
+  const truncatedTab = await planTabs.locator('button').evaluateAll(btns =>
+    btns.filter(b => b.scrollWidth > b.clientWidth + 2).map(b => b.textContent)
+  );
+  assert.equal(truncatedTab.length, 0, `Truncated Plan tabs: ${truncatedTab.join(', ')}`);
+  await planTabs.getByRole('button', { name: /Hũ \(1\)/ }).click();
   await page.getByText('Quỹ dự phòng').waitFor();
   await page.screenshot({ animations: 'disabled', path: 'ui-proof/v7/savings-pots.png' });
-  await page.getByRole('group', { name: 'Phân mục kế hoạch' }).getByRole('button', { name: 'Định kỳ' }).click();
+  await planTabs.getByRole('button', { name: 'Định kỳ' }).click();
   await page.getByText(/Nhắc nhở cục bộ/).waitFor();
 
   // 4. AI Mascot, Voice & Receipt scan buttons
@@ -222,11 +230,25 @@ try {
   await page.getByRole('button', { name: 'Quét hóa đơn hoặc ảnh chuyển khoản' }).waitFor();
   await page.getByRole('button', { name: 'Nhập bằng giọng nói tiếng Việt' }).waitFor();
 
-  // 5. DayStrip & BinUndo restore bar on Ledger screen
+  // 5. DayStrip, BloomStats Reports & BinUndo restore bar on Ledger screen
   await nav.getByRole('button', { name: /Sổ cái/ }).click();
   await page.getByRole('group', { name: 'Phân mục sổ cái' }).getByRole('button', { name: 'Giao dịch' }).click();
   await page.getByRole('group', { name: 'Chọn nhanh 7 ngày gần nhất' }).waitFor();
   await page.getByText(/Khoản đã xóa nhầm/).waitFor();
+  await page.getByRole('group', { name: 'Phân mục sổ cái' }).getByRole('button', { name: 'Báo cáo' }).click();
+  await page.waitForTimeout(250);
+  await page.screenshot({ animations: 'disabled', path: 'ui-proof/v7/reports-bloom.png' });
+
+  // 6. Theme Studio switching (Obsidian Gold & Emerald Prestige)
+  await page.locator('header').getByRole('button', { name: 'Hồ sơ và Cài đặt' }).click();
+  await page.getByText('Kho giao diện (Theme Studio)').waitFor();
+  await page.getByRole('button', { name: /Obsidian Gold/ }).click();
+  await page.waitForTimeout(200);
+  await page.screenshot({ animations: 'disabled', path: 'ui-proof/v7/profile-themes.png' });
+  await page.evaluate(() => document.documentElement.classList.add('dark'));
+  await nav.getByRole('button', { name: /Trang chủ/ }).click();
+  await page.waitForTimeout(250);
+  await page.screenshot({ animations: 'disabled', path: 'ui-proof/v7/home-obsidian-gold.png' });
 
   assert.equal(errors.length, 0, `Page errors detected: ${errors.join(' | ')}`);
   console.log('verify-v7-ui passed cleanly!');

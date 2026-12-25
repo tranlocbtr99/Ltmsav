@@ -1694,3 +1694,349 @@ html.dark .fg-hero-art {
   border: 1px solid var(--glass-border);
   box-shadow: inset 0 1px 0 var(--glass-rim);
 }
+
+/* ==========================================================================
+   LTMsav v1.0.0.2 — Flagship Grand Overhaul & 4-Theme Studio
+   ========================================================================== */
+
+/* 1. Glacier Crystal (Apple VisionOS cobalt glass) */
+:root[data-vtheme="glacier"] {
+  --bg: #e7eefb;
+  --accent: #0b5fff;
+  --accent-2: #4f46e5;
+  --hero-grad: linear-gradient(135deg, #07193f 0%, #0b46b5 52%, #0284c7 100%);
+  --hero-glow: rgba(11, 95, 255, 0.44);
+}
+html.dark[data-vtheme="glacier"] {
+  --bg: #040915;
+  --accent: #4c9dff;
+  --accent-2: #818cf8;
+  --hero-grad: linear-gradient(135deg, #050f27 0%, #103274 52%, #0369a1 100%);
+  --hero-glow: rgba(76, 157, 255, 0.36);
+}
+
+/* 2. Obsidian Gold (Private Banking / Revolut Ultra) */
+:root[data-vtheme="obsidian-gold"] {
+  --bg: #f1ede6;
+  --accent: #9a6b16;
+  --accent-2: #1f2937;
+  --hero-grad: linear-gradient(135deg, #0b0d14 0%, #1c1917 50%, #3b2d16 100%);
+  --hero-glow: rgba(200, 154, 61, 0.34);
+}
+:root[data-vtheme="obsidian-gold"] .lg-aurora-1 {
+  background: radial-gradient(circle at center, rgba(212, 168, 72, 0.30) 0%, rgba(180, 134, 48, 0.08) 46%, transparent 72%);
+}
+:root[data-vtheme="obsidian-gold"] .lg-aurora-2 {
+  background: radial-gradient(circle at center, rgba(30, 41, 59, 0.24) 0%, rgba(56, 78, 122, 0.06) 46%, transparent 72%);
+}
+html.dark[data-vtheme="obsidian-gold"] {
+  --bg: #06070c;
+  --accent: #e6be6a;
+  --accent-2: #c89a3d;
+  --hero-grad: linear-gradient(135deg, #090b12 0%, #171512 52%, #332612 100%);
+  --hero-glow: rgba(230, 190, 106, 0.28);
+}
+html.dark[data-vtheme="obsidian-gold"] .lg-aurora-1 {
+  background: radial-gradient(circle at center, rgba(200, 154, 61, 0.26) 0%, rgba(160, 118, 36, 0.07) 48%, transparent 72%);
+}
+html.dark[data-vtheme="obsidian-gold"] .lg-aurora-2 {
+  background: radial-gradient(circle at center, rgba(37, 62, 125, 0.34) 0%, rgba(30, 41, 59, 0.08) 48%, transparent 72%);
+}
+html.dark[data-vtheme="obsidian-gold"] .lg-aurora-3 {
+  background: radial-gradient(circle at center, rgba(16, 120, 92, 0.18) 0%, rgba(15, 23, 42, 0.06) 50%, transparent 72%);
+}
+html.dark[data-vtheme="obsidian-gold"] .lg-btn-primary,
+html.dark[data-vtheme="obsidian-gold"] .lg-orb-primary {
+  color: #161106;
+  border-color: rgba(255, 236, 179, 0.55);
+  box-shadow: inset 0 1.5px 0 rgba(255, 245, 205, 0.7), 0 10px 24px -8px rgba(230, 190, 106, 0.45);
+}
+
+/* 3. Emerald Prestige (Private Wealth Green + Champagne) */
+:root[data-vtheme="emerald-prestige"] {
+  --bg: #e7f3ee;
+  --accent: #047857;
+  --accent-2: #0f766e;
+  --hero-grad: linear-gradient(135deg, #022c22 0%, #065f46 52%, #0f766e 100%);
+  --hero-glow: rgba(16, 185, 129, 0.38);
+}
+:root[data-vtheme="emerald-prestige"] .lg-aurora-1 {
+  background: radial-gradient(circle at center, rgba(16, 185, 129, 0.32) 0%, transparent 72%);
+}
+:root[data-vtheme="emerald-prestige"] .lg-aurora-2 {
+  background: radial-gradient(circle at center, rgba(217, 169, 71, 0.24) 0%, transparent 72%);
+}
+html.dark[data-vtheme="emerald-prestige"] {
+  --bg: #040d0a;
+  --accent: #34d399;
+  --accent-2: #d4a848;
+  --hero-grad: linear-gradient(135deg, #021a14 0%, #064e3b 52%, #134e4a 100%);
+  --hero-glow: rgba(52, 211, 153, 0.30);
+}
+html.dark[data-vtheme="emerald-prestige"] .lg-aurora-1 {
+  background: radial-gradient(circle at center, rgba(16, 185, 129, 0.30) 0%, transparent 72%);
+}
+html.dark[data-vtheme="emerald-prestige"] .lg-aurora-2 {
+  background: radial-gradient(circle at center, rgba(212, 168, 72, 0.20) 0%, transparent 72%);
+}
+
+/* 4. Aurora Violet (Modern Cosmic Fintech) */
+:root[data-vtheme="aurora-violet"] {
+  --bg: #eeeafe;
+  --accent: #6d28d9;
+  --accent-2: #db2777;
+  --hero-grad: linear-gradient(135deg, #1e1b4b 0%, #5b21b6 54%, #9d174d 100%);
+  --hero-glow: rgba(139, 92, 246, 0.42);
+}
+:root[data-vtheme="aurora-violet"] .lg-aurora-1 {
+  background: radial-gradient(circle at center, rgba(139, 92, 246, 0.34) 0%, transparent 72%);
+}
+:root[data-vtheme="aurora-violet"] .lg-aurora-2 {
+  background: radial-gradient(circle at center, rgba(236, 72, 153, 0.26) 0%, transparent 72%);
+}
+html.dark[data-vtheme="aurora-violet"] {
+  --bg: #080513;
+  --accent: #a78bfa;
+  --accent-2: #f472b6;
+  --hero-grad: linear-gradient(135deg, #130e35 0%, #4c1d95 54%, #831843 100%);
+  --hero-glow: rgba(167, 139, 250, 0.34);
+}
+
+/* Active Dock subtle glowing crest */
+.lg-dock-tab[aria-current="page"]::after {
+  content: "";
+  position: absolute;
+  bottom: 5px;
+  width: 18px;
+  height: 3px;
+  border-radius: 999px;
+  background: var(--accent);
+  box-shadow: 0 0 10px var(--accent);
+  opacity: 0.9;
+}
+
+/* Grand Wealth Hero Stage */
+@keyframes fg-sheen-sweep {
+  0%   { transform: translateX(-120%) skewX(-18deg); }
+  100% { transform: translateX(220%) skewX(-18deg); }
+}
+
+.fg-grand-hero {
+  position: relative;
+  overflow: hidden;
+  border-radius: 30px;
+  padding: 20px 18px 18px;
+  color: #ffffff;
+  background: var(--hero-grad, linear-gradient(135deg, #0b1930 0%, #163a78 52%, #0284c7 100%));
+  border: 1px solid rgba(255, 255, 255, 0.28);
+  box-shadow:
+    0 24px 48px -18px var(--hero-glow, rgba(11, 37, 89, 0.55)),
+    0 8px 20px -10px rgba(0, 0, 0, 0.35),
+    inset 0 1.5px 0 rgba(255, 255, 255, 0.42);
+}
+.fg-grand-hero-art {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+  opacity: 0.72;
+  pointer-events: none;
+}
+.fg-grand-hero-scrim {
+  position: absolute;
+  inset: 0;
+  background:
+    linear-gradient(180deg, rgba(6, 10, 20, 0.42) 0%, rgba(6, 10, 20, 0.32) 45%, rgba(6, 10, 20, 0.62) 100%),
+    radial-gradient(circle at 82% 16%, rgba(255, 255, 255, 0.16) 0%, transparent 45%);
+  pointer-events: none;
+}
+.fg-grand-hero-sheen {
+  position: absolute;
+  top: 0;
+  bottom: 0;
+  width: 38%;
+  background: linear-gradient(90deg, transparent, rgba(255, 255, 255, 0.12), transparent);
+  pointer-events: none;
+  animation: fg-sheen-sweep 8.5s ease-in-out infinite;
+}
+
+.fg-ratio-track {
+  height: 5px;
+  border-radius: 999px;
+  background: rgba(255, 255, 255, 0.18);
+  overflow: hidden;
+  display: flex;
+}
+.fg-ratio-fill {
+  height: 100%;
+  transition: width 520ms var(--ease);
+}
+
+/* Luxury Metallic Bank Card */
+.fg-metal-card {
+  position: relative;
+  overflow: hidden;
+  border: 1px solid rgba(255, 255, 255, 0.32);
+  box-shadow:
+    0 18px 34px -14px rgba(2, 6, 23, 0.55),
+    inset 0 1.5px 0 rgba(255, 255, 255, 0.45),
+    inset 0 -1px 0 rgba(255, 255, 255, 0.16);
+}
+.fg-metal-tex {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+  opacity: 0.72;
+  pointer-events: none;
+}
+.fg-metal-foil {
+  position: absolute;
+  inset: 0;
+  background: linear-gradient(
+    118deg,
+    rgba(255, 255, 255, 0.22) 0%,
+    rgba(255, 255, 255, 0.04) 30%,
+    rgba(255, 255, 255, 0.16) 52%,
+    rgba(0, 0, 0, 0.22) 100%
+  );
+  pointer-events: none;
+}
+
+/* Net Worth Crown Card */
+.fg-networth-crown {
+  position: relative;
+  overflow: hidden;
+  border-radius: 28px;
+  color: #ffffff;
+  background: var(--hero-grad, linear-gradient(135deg, #0b0d14, #1e293b));
+  border: 1px solid rgba(255, 255, 255, 0.28);
+  box-shadow: 0 22px 44px -18px var(--hero-glow, rgba(15, 23, 42, 0.6)), inset 0 1.5px 0 rgba(255, 255, 255, 0.36);
+}
+
+/* BloomStats Glowing Donut Ring */
+.fg-bloom-ring {
+  filter: drop-shadow(0 6px 14px rgba(15, 23, 42, 0.16));
+}
+
+/* AI Oracle Command Studio */
+.fg-ai-studio {
+  position: relative;
+  overflow: hidden;
+  display: flex;
+  align-items: center;
+  gap: 13px;
+  padding: 14px 15px;
+  border-radius: 26px;
+  color: #ffffff;
+  background: var(--hero-grad, linear-gradient(135deg, #0b1430 0%, #312e81 55%, #0ea5e9 100%));
+  border: 1px solid rgba(255, 255, 255, 0.26);
+  box-shadow: 0 18px 36px -16px var(--hero-glow, rgba(49, 46, 129, 0.55)), inset 0 1px 0 rgba(255, 255, 255, 0.38);
+}
+.fg-ai-orb-wrap {
+  position: relative;
+  width: 62px;
+  height: 62px;
+  border-radius: 999px;
+  padding: 2px;
+  background: conic-gradient(from 0deg, rgba(125, 211, 252, 0.9), rgba(167, 139, 250, 0.9), rgba(251, 191, 36, 0.9), rgba(125, 211, 252, 0.9));
+  box-shadow: 0 0 22px rgba(96, 165, 250, 0.45);
+  flex-shrink: 0;
+}
+.fg-ai-orb-img {
+  width: 100%;
+  height: 100%;
+  border-radius: 999px;
+  object-fit: cover;
+  display: block;
+}
+
+.fg-cmd-grid {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 10px;
+}
+.fg-cmd-tile {
+  position: relative;
+  overflow: hidden;
+  text-align: left;
+  padding: 13px 13px;
+  border-radius: 22px;
+  background: var(--glass-surface-strong);
+  border: 1px solid var(--glass-border);
+  box-shadow: var(--glass-shadow), inset 0 1px 0 var(--glass-rim);
+  transition: transform 180ms var(--ease-spring), border-color 180ms var(--ease);
+}
+.fg-cmd-tile:active { transform: scale(0.95); }
+
+/* VoiceAtlas Equalizer */
+@keyframes fg-eq {
+  0%, 100% { transform: scaleY(0.32); }
+  50% { transform: scaleY(1); }
+}
+.fg-voice-wave {
+  display: inline-flex;
+  align-items: center;
+  gap: 3px;
+  height: 18px;
+}
+.fg-voice-wave span {
+  width: 3px;
+  height: 100%;
+  border-radius: 999px;
+  background: var(--expense);
+  transform-origin: center;
+  animation: fg-eq 0.9s ease-in-out infinite;
+}
+.fg-voice-wave span:nth-child(2) { animation-delay: 0.14s; }
+.fg-voice-wave span:nth-child(3) { animation-delay: 0.28s; }
+.fg-voice-wave span:nth-child(4) { animation-delay: 0.42s; }
+.fg-voice-wave span:nth-child(5) { animation-delay: 0.2s; }
+
+/* Profile Member Passport */
+.fg-passport-card {
+  position: relative;
+  overflow: hidden;
+  border-radius: 28px;
+  padding: 18px;
+  color: #ffffff;
+  background: var(--hero-grad, linear-gradient(135deg, #0b0d14, #1e293b));
+  border: 1px solid rgba(255, 255, 255, 0.28);
+  box-shadow: 0 20px 42px -18px var(--hero-glow, rgba(15, 23, 42, 0.6)), inset 0 1.5px 0 rgba(255, 255, 255, 0.36);
+}
+.fg-passport-stats {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 8px;
+  margin-top: 14px;
+}
+
+/* Theme Studio Gallery */
+.fg-theme-grid {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 10px;
+}
+.fg-theme-swatch {
+  position: relative;
+  overflow: hidden;
+  border-radius: 20px;
+  padding: 12px;
+  text-align: left;
+  color: #ffffff;
+  border: 1.5px solid rgba(255, 255, 255, 0.28);
+  box-shadow: 0 10px 22px -12px rgba(2, 6, 23, 0.45);
+  transition: transform 160ms var(--ease-spring), box-shadow 160ms var(--ease);
+}
+.fg-theme-swatch:active { transform: scale(0.96); }
+.fg-theme-swatch[aria-pressed="true"] {
+  border-color: var(--accent);
+  box-shadow: 0 0 0 2.5px var(--accent), 0 12px 24px -12px rgba(2, 6, 23, 0.55);
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .fg-grand-hero-sheen,
+  .fg-voice-wave span { animation: none; }
+}

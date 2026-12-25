@@ -4,7 +4,7 @@ import { Account, BankCaptureStatus, BankDebugLogEntry, Category, PendingBankApp
 import { DynamicIcon } from '../components/DynamicIcon';
 import { PendingInboxPanel } from '../components/PendingInboxPanel';
 import { GlassButton, GlassPanel, GlassTabs, Row, SectionLabel, formatCompact, formatVnd } from '../ui/glass';
-import { IllustratedEmptyState } from '../ui/Artwork';
+import { BloomStatsChart, IllustratedEmptyState } from '../ui/Artwork';
 import { buildTransactionsCsv } from '../services/csvExport';
 
 export type LedgerTab = 'history' | 'pending' | 'reports' | 'trash';
@@ -73,16 +73,32 @@ export const LedgerScreen: React.FC<LedgerScreenProps> = ({
   });
 
   const dayStripDays = useMemo(() => {
-    const out: { key: string; dow: string; dd: string }[] = [];
+    const out: { key: string; dow: string; dd: string; hasInc: boolean; hasExp: boolean }[] = [];
     const dowMap = ['CN', 'T2', 'T3', 'T4', 'T5', 'T6', 'T7'];
+    const activity = new Map<string, { hasInc: boolean; hasExp: boolean }>();
+    for (const tx of transactions) {
+      if (tx.deletedAt) continue;
+      const k = tx.date.slice(0, 10);
+      const prev = activity.get(k) || { hasInc: false, hasExp: false };
+      if (tx.type === 'income') prev.hasInc = true;
+      else if (tx.type === 'expense') prev.hasExp = true;
+      activity.set(k, prev);
+    }
     const now = new Date();
     for (let i = 6; i >= 0; i--) {
       const d = new Date(now.getFullYear(), now.getMonth(), now.getDate() - i);
       const key = `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
-      out.push({ key, dow: dowMap[d.getDay()], dd: String(d.getDate()).padStart(2, '0') });
+      const act = activity.get(key);
+      out.push({
+        key,
+        dow: dowMap[d.getDay()],
+        dd: String(d.getDate()).padStart(2, '0'),
+        hasInc: !!act?.hasInc,
+        hasExp: !!act?.hasExp,
+      });
     }
     return out;
-  }, []);
+  }, [transactions]);
 
   const handleExportCsv = () => {
     const csv = buildTransactionsCsv(transactions, accounts, categories);
@@ -216,7 +232,11 @@ export const LedgerScreen: React.FC<LedgerScreenProps> = ({
                 onClick={() => setSelectedDay(prev => (prev === d.key ? 'all' : d.key))}
               >
                 <span className="text-[9.5px] opacity-80">{d.dow}</span>
-                <span className="text-[12.5px] font-extrabold">{d.dd}</span>
+                <span className="text-[12.5px] font-extrabold leading-tight">{d.dd}</span>
+                <span className="flex items-center gap-0.5 h-1.5 mt-0.5">
+                  {d.hasInc && <span className="w-1 h-1 rounded-full bg-emerald-400" />}
+                  {d.hasExp && <span className="w-1 h-1 rounded-full bg-rose-400" />}
+                </span>
               </button>
             ))}
           </div>
@@ -415,30 +435,42 @@ export const LedgerScreen: React.FC<LedgerScreenProps> = ({
 
           {report.items.length === 0 ? (
             <IllustratedEmptyState
-              imageSrc="/illustrations/empty-budgets.svg"
+              imageSrc="/art/empty-glass-vault.jpg"
               title="Chưa có chi tiêu trong tháng này"
               description="Ghi chép thu chi để xem cơ cấu chi tiêu chi tiết theo danh mục."
             />
           ) : (
-            <GlassPanel padded className="space-y-3">
-              <h3 className="text-[14px] font-bold text-[var(--fg)]">Cơ cấu chi tiêu</h3>
-              {report.items.map(it => (
-                <div key={it.id} className="space-y-1">
-                  <div className="flex items-center justify-between text-[13px]">
-                    <span className="font-semibold text-[var(--fg)]">{it.cat?.name || 'Khác'}</span>
-                    <span className="tabular-nums font-bold text-[var(--fg)]">
-                      {formatVnd(it.amount)} <span className="text-[11px] font-normal text-[var(--fg-muted)]">({it.pct}%)</span>
-                    </span>
+            <>
+              <BloomStatsChart
+                totalExpense={report.expense}
+                items={report.items.map(it => ({
+                  id: it.id,
+                  label: it.cat?.name || 'Khác',
+                  amount: it.amount,
+                  pct: it.pct,
+                  color: it.cat?.color || '#3898ff',
+                }))}
+              />
+              <GlassPanel padded className="space-y-3">
+                <h3 className="text-[14px] font-bold text-[var(--fg)]">Cơ cấu chi tiêu</h3>
+                {report.items.map(it => (
+                  <div key={it.id} className="space-y-1">
+                    <div className="flex items-center justify-between text-[13px]">
+                      <span className="font-semibold text-[var(--fg)]">{it.cat?.name || 'Khác'}</span>
+                      <span className="tabular-nums font-bold text-[var(--fg)]">
+                        {formatVnd(it.amount)} <span className="text-[11px] font-normal text-[var(--fg-muted)]">({it.pct}%)</span>
+                      </span>
+                    </div>
+                    <div className="h-2 rounded-full bg-[var(--glass-well)] overflow-hidden">
+                      <div
+                        className="h-full rounded-full"
+                        style={{ width: `${Math.max(3, it.pct)}%`, background: it.cat?.color || 'var(--accent)' }}
+                      />
+                    </div>
                   </div>
-                  <div className="h-2 rounded-full bg-[var(--glass-well)] overflow-hidden">
-                    <div
-                      className="h-full rounded-full"
-                      style={{ width: `${Math.max(3, it.pct)}%`, background: it.cat?.color || 'var(--accent)' }}
-                    />
-                  </div>
-                </div>
-              ))}
-            </GlassPanel>
+                ))}
+              </GlassPanel>
+            </>
           )}
         </div>
       )}

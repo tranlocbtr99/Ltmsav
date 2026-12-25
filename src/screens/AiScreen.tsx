@@ -478,6 +478,56 @@ export const AiScreen: React.FC<AiScreenProps> = ({
           {/* AI Studio Mascot Hero */}
           <AiMascotHeader providerBadge={providerBadge} />
 
+          {/* 2x2 AI Command Studio Tiles on Fresh Conversation */}
+          {messages.length <= 1 && (
+            <div className="fg-cmd-grid">
+              <button
+                type="button"
+                onClick={() => receiptInputRef.current?.click()}
+                className="fg-cmd-tile fg-press"
+              >
+                <span className="w-8 h-8 rounded-xl bg-sky-500/15 text-sky-500 inline-flex items-center justify-center mb-1.5">
+                  <Camera size={16} />
+                </span>
+                <p className="text-[12.5px] font-extrabold text-[var(--fg)] leading-tight">Quét hóa đơn</p>
+                <p className="text-[11px] text-[var(--fg-muted)] mt-0.5 leading-snug">Đọc ảnh biên lai &amp; CK</p>
+              </button>
+              <button
+                type="button"
+                onClick={() => void sendMessage('Phân tích chi tiêu tháng này của tôi')}
+                className="fg-cmd-tile fg-press"
+              >
+                <span className="w-8 h-8 rounded-xl bg-emerald-500/15 text-emerald-500 inline-flex items-center justify-center mb-1.5">
+                  <Sparkles size={16} />
+                </span>
+                <p className="text-[12.5px] font-extrabold text-[var(--fg)] leading-tight">Phân tích tháng</p>
+                <p className="text-[11px] text-[var(--fg-muted)] mt-0.5 leading-snug">Thu/chi &amp; tiết kiệm</p>
+              </button>
+              <button
+                type="button"
+                onClick={() => void sendMessage('Dự báo dòng tiền 30 ngày tới của tôi thế nào?')}
+                className="fg-cmd-tile fg-press"
+              >
+                <span className="w-8 h-8 rounded-xl bg-violet-500/15 text-violet-500 inline-flex items-center justify-center mb-1.5">
+                  <ShoppingBag size={16} />
+                </span>
+                <p className="text-[12.5px] font-extrabold text-[var(--fg)] leading-tight">Dự báo 30 ngày</p>
+                <p className="text-[11px] text-[var(--fg-muted)] mt-0.5 leading-snug">Trả góp &amp; đáo hạn thẻ</p>
+              </button>
+              <button
+                type="button"
+                onClick={toggleVoice}
+                className="fg-cmd-tile fg-press"
+              >
+                <span className="w-8 h-8 rounded-xl bg-rose-500/15 text-rose-500 inline-flex items-center justify-center mb-1.5">
+                  <Mic size={16} />
+                </span>
+                <p className="text-[12.5px] font-extrabold text-[var(--fg)] leading-tight">Nói ghi nhanh</p>
+                <p className="text-[11px] text-[var(--fg-muted)] mt-0.5 leading-snug">Giọng nói tiếng Việt</p>
+              </button>
+            </div>
+          )}
+
           {/* Quick prompt chips */}
           <div className="lg-carousel">
             {QUICK_PROMPTS.map(q => (
@@ -573,6 +623,18 @@ export const AiScreen: React.FC<AiScreenProps> = ({
             )}
             <div ref={endRef} />
           </div>
+
+          {listening && (
+            <div className="flex items-center justify-between gap-3 px-4 py-2 rounded-full bg-rose-500/12 border border-rose-500/30 text-[12px] font-bold text-[var(--expense)]">
+              <div className="flex items-center gap-2.5">
+                <div className="fg-voice-wave" aria-hidden="true">
+                  <span /><span /><span /><span /><span />
+                </div>
+                <span>Đang nghe giọng nói tiếng Việt...</span>
+              </div>
+              <button type="button" onClick={toggleVoice} className="underline text-[11.5px]">Dừng</button>
+            </div>
+          )}
 
           {/* Glass Composer + VoiceAtlas Mic + Receipt Scan */}
           <form
