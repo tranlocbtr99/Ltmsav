@@ -14,8 +14,8 @@ export function AssetSheet({title,onClose,children}:{title:string;onClose:()=>vo
     window.visualViewport?.addEventListener('resize',update);window.visualViewport?.addEventListener('scroll',update);window.addEventListener('resize',update);
     return()=>{if(root)root.inert=before ?? false;window.visualViewport?.removeEventListener('resize',update);window.visualViewport?.removeEventListener('scroll',update);window.removeEventListener('resize',update);};
   },[]);
-  return createPortal(<div className="silver-asset-overlay" style={{height:viewport.height,top:viewport.top}}>
-    <div ref={ref} role="dialog" aria-modal="true" aria-labelledby={titleId} className="silver-asset-dialog">
+  return createPortal(<div className="silver-asset-overlay sm-dialog-backdrop px-2 sm:px-4" style={{height:viewport.height,top:viewport.top}}>
+    <div ref={ref} role="dialog" aria-modal="true" aria-labelledby={titleId} className="silver-asset-dialog sm-dialog">
       <span id={titleId} className="sr-only">{title}</span>{children}
     </div>
   </div>,document.body);

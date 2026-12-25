@@ -1,62 +1,127 @@
 import React, { useState } from 'react';
-import { AppUpdateInfo } from '../services/updateManager';
-import { ArrowDownToLine, Sparkles, X, ExternalLink } from 'lucide-react';
+import { AppUpdateInfo, OtaDownloadState } from '../services/updateManager';
+import { ArrowDownToLine, CheckCircle2, Download, X } from 'lucide-react';
 
 interface AppUpdateBannerProps {
   updateInfo: AppUpdateInfo | null;
+  otaState: OtaDownloadState;
+  onOpenOtaModal: () => void;
+  onInstallNow: () => void;
 }
 
-export const AppUpdateBanner: React.FC<AppUpdateBannerProps> = ({ updateInfo }) => {
+export const AppUpdateBanner: React.FC<AppUpdateBannerProps> = ({
+  updateInfo,
+  otaState,
+  onOpenOtaModal,
+  onInstallNow,
+}) => {
   const [isDismissed, setIsDismissed] = useState(false);
 
-  if (!updateInfo || !updateInfo.isUpdateAvailable || isDismissed) {
+  const isDownloading = otaState.status === 'downloading';
+  const isReady = otaState.status === 'ready';
+  const hasUpdate = Boolean(updateInfo?.isUpdateAvailable);
+
+  if (!isDownloading && !isReady && (!hasUpdate || isDismissed)) {
     return null;
   }
 
-  const handleDownload = () => {
-    if (updateInfo.downloadUrl) {
-      window.open(updateInfo.downloadUrl, '_blank');
-    }
-  };
+  const versionLabel = otaState.version || updateInfo?.latestVersion || '';
+
+  const toneColor = isReady ? 'var(--income)' : 'var(--accent)';
 
   return (
-    <div className="mx-auto max-w-3xl mb-3">
-      <div className="p-3.5 rounded-2xl bg-gradient-to-r from-blue-600 to-indigo-600 text-white shadow-lg shadow-blue-500/20 text-xs flex flex-wrap sm:flex-nowrap items-center justify-between gap-2.5 animate-fade-in">
-        <div className="flex items-center gap-2.5 min-w-0 flex-1">
-          <div className="p-2 rounded-xl bg-white/20 backdrop-blur-md shrink-0">
-            <ArrowDownToLine className="w-4 h-4 text-white" />
+    <div className="mb-3">
+      <div
+        className="sm-paper-card p-3 text-xs flex items-center justify-between gap-2.5"
+        style={{
+          borderColor: `color-mix(in srgb, ${toneColor} 34%, transparent)`,
+        }}
+      >
+        <button
+          type="button"
+          onClick={onOpenOtaModal}
+          className="flex items-center gap-2.5 min-w-0 flex-1 text-left"
+        >
+          <div
+            className="w-8 h-8 rounded-xl flex items-center justify-center shrink-0 border"
+            style={{
+              background: `color-mix(in srgb, ${toneColor} 13%, transparent)`,
+              borderColor: `color-mix(in srgb, ${toneColor} 28%, transparent)`,
+              color: toneColor,
+            }}
+          >
+            {isReady ? (
+              <CheckCircle2 className="w-4 h-4" />
+            ) : isDownloading ? (
+              <Download className="w-4 h-4 animate-bounce" />
+            ) : (
+              <ArrowDownToLine className="w-4 h-4" />
+            )}
           </div>
-          <div className="min-w-0">
-            <div className="font-bold flex items-center gap-1.5 flex-wrap leading-snug">
-              <span>Đã có phiên bản mới v{updateInfo.latestVersion}</span>
-              <span className="text-[10px] bg-white/25 px-1.5 py-0.5 rounded-full font-medium shrink-0">OTA</span>
+          <div className="min-w-0 flex-1">
+            <div className="font-bold text-[var(--fg)] truncate flex items-center gap-1.5">
+              <span className="sm-seal-dot" style={{ background: toneColor }} aria-hidden="true" />
+              <span className="truncate">
+                {isReady
+                  ? `Đã tải sẵn LTMsav v${versionLabel}`
+                  : isDownloading
+                    ? `Đang tải v${versionLabel} · ${otaState.percent}%`
+                    : `Đã có phiên bản mới v${versionLabel}`}
+              </span>
             </div>
-            <p className="text-[11px] text-blue-100 truncate mt-0.5">
-              {updateInfo.releaseNotes.split('\n')[0] || 'Cải tiến hiệu năng & tính năng mới'}
-            </p>
+            {isDownloading ? (
+              <div className="fg-ota-track mt-1.5">
+                <div
+                  className="fg-ota-progress"
+                  style={{ width: `${Math.max(4, otaState.percent)}%` }}
+                />
+              </div>
+            ) : (
+              <p className="text-[11px] text-[var(--fg-muted)] truncate mt-0.5">
+                {isReady
+                  ? 'Chạm "Cài đặt ngay" hoặc để cài đặt sau'
+                  : 'Chạm để xem "Có gì mới" & tải ngay trong app'}
+              </p>
+            )}
           </div>
-        </div>
+        </button>
 
-        <div className="flex items-center gap-1.5 shrink-0 ml-auto">
-          <button
-            type="button"
-            onClick={handleDownload}
-            className="px-3 py-1.5 bg-white text-blue-700 hover:bg-blue-50 font-bold rounded-xl text-xs transition active:scale-95 shadow-sm flex items-center gap-1 whitespace-nowrap"
-          >
-            <span>Cập nhật ngay</span>
-            <ExternalLink className="w-3 h-3" />
-          </button>
-          <button
-            type="button"
-            onClick={() => setIsDismissed(true)}
-            className="p-1 rounded-full text-white/70 hover:text-white"
-            title="Bỏ qua"
-          >
-            <X className="w-4 h-4" />
-          </button>
+        <div className="flex items-center gap-1.5 shrink-0">
+          {isReady ? (
+            <button
+              type="button"
+              onClick={onInstallNow}
+              className="px-3 py-1.5 font-bold rounded-full text-[11.5px] active:scale-95 whitespace-nowrap shadow-sm border"
+              style={{
+                background: 'color-mix(in srgb, var(--income) 16%, transparent)',
+                borderColor: 'color-mix(in srgb, var(--income) 40%, transparent)',
+                color: 'var(--income)',
+              }}
+            >
+              Cài đặt ngay
+            </button>
+          ) : (
+            <button
+              type="button"
+              onClick={onOpenOtaModal}
+              className="px-3 py-1.5 font-bold rounded-full text-[11.5px] active:scale-95 whitespace-nowrap shadow-sm"
+              style={{ background: 'var(--accent)', color: 'var(--accent-fg)' }}
+            >
+              {isDownloading ? 'Chi tiết' : 'Xem & Tải'}
+            </button>
+          )}
+          {!isDownloading && !isReady && (
+            <button
+              type="button"
+              onClick={() => setIsDismissed(true)}
+              className="p-1 rounded-full text-[var(--fg-muted)] hover:text-[var(--fg)]"
+              aria-label="Ẩn thông báo cập nhật"
+            >
+              <X className="w-4 h-4" />
+            </button>
+          )}
         </div>
       </div>
     </div>
   );
 };
-

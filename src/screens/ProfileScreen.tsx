@@ -22,8 +22,61 @@ import { Account, AppSettings, Category, CategoryActions, Transaction } from '..
 import { CloudProfileSection } from '../components/CloudProfileSection';
 import { ShareBalanceSection } from '../components/ShareBalanceSection';
 import { CategoryManager } from '../components/CategoryManager';
-import { checkAppUpdate, AppUpdateInfo } from '../services/updateManager';
+import { checkAppUpdate, AppUpdateInfo, OtaDownloadState } from '../services/updateManager';
 import { GlassButton, GlassPanel, Row, SectionLabel, Sheet } from '../ui/glass';
+import { MemberPassportCard } from '../ui/Artwork';
+
+const THEME_GALLERY: {
+  id: NonNullable<AppSettings['visualTheme']>;
+  name: string;
+  desc: string;
+  bg: string;
+  dot: string;
+  fg: string;
+  muted: string;
+  border: string;
+}[] = [
+  {
+    id: 'glacier',
+    name: 'Thủy Mặc Bạch Vân',
+    desc: 'Giấy Tuyên ngà ấm · Lam sơn thủy',
+    bg: 'linear-gradient(135deg, #f4f1ea 0%, #e7e1d4 58%, #d1dde0 100%)',
+    dot: '#235a6e',
+    fg: '#181c22',
+    muted: '#4a5463',
+    border: 'rgba(24, 28, 34, 0.14)',
+  },
+  {
+    id: 'obsidian-gold',
+    name: 'Huyền Mặc Hoàng Kim',
+    desc: 'Mực đêm huyền bí · Vàng kim cổ',
+    bg: 'linear-gradient(135deg, #0b0e13 0%, #171c24 58%, #352915 100%)',
+    dot: '#d4a853',
+    fg: '#f2ede2',
+    muted: '#b5bdc9',
+    border: 'rgba(212, 168, 83, 0.34)',
+  },
+  {
+    id: 'emerald-prestige',
+    name: 'Thanh Ngọc Sơn Thủy',
+    desc: 'Ngọc bích thanh nhã · Sương núi',
+    bg: 'linear-gradient(135deg, #0d2420 0%, #19433b 58%, #2e6d61 100%)',
+    dot: '#6cc4ae',
+    fg: '#eef6f3',
+    muted: '#bfd8d1',
+    border: 'rgba(108, 196, 174, 0.34)',
+  },
+  {
+    id: 'aurora-violet',
+    name: 'Yên Hà Mặc Vận',
+    desc: 'Ráng chiều tử đằng · Anh đào',
+    bg: 'linear-gradient(135deg, #1b1323 0%, #3a2645 58%, #6d4158 100%)',
+    dot: '#e3a2b8',
+    fg: '#f7f1f5',
+    muted: '#d6c3cf',
+    border: 'rgba(227, 162, 184, 0.34)',
+  },
+];
 import release from '../../release.json';
 
 interface ProfileScreenProps extends CategoryActions {
@@ -32,6 +85,9 @@ interface ProfileScreenProps extends CategoryActions {
   accounts: Account[];
   transactions: Transaction[];
   isDark: boolean;
+  otaState?: OtaDownloadState;
+  onOpenOtaModal?: (info?: AppUpdateInfo) => void;
+  onOpenWhatsNew?: () => void;
   onUpdateSettings: (s: AppSettings) => void;
   onToggleTheme: () => void;
   onExportBackup: () => void;
@@ -48,6 +104,9 @@ export const ProfileScreen: React.FC<ProfileScreenProps> = ({
   accounts,
   transactions,
   isDark,
+  otaState,
+  onOpenOtaModal,
+  onOpenWhatsNew,
   onUpdateSettings,
   onToggleTheme,
   onExportBackup,
@@ -83,7 +142,8 @@ export const ProfileScreen: React.FC<ProfileScreenProps> = ({
       setOtaInfo(info);
       if (info.isUpdateAvailable) {
         setOtaStatus(`Đã có bản mới v${info.latestVersion}!`);
-        setOtaSheet(true);
+        if (onOpenOtaModal) onOpenOtaModal(info);
+        else setOtaSheet(true);
       } else {
         setOtaStatus(`Bạn đang dùng phiên bản mới nhất (v${release.versionName})`);
         onToast('Bạn đang dùng phiên bản mới nhất.');
@@ -127,22 +187,14 @@ export const ProfileScreen: React.FC<ProfileScreenProps> = ({
         <h1 className="text-[26px] font-bold tracking-[-0.03em] text-[var(--fg)]">Hồ sơ & Cài đặt</h1>
       </div>
 
-      {/* HyperTheme VN-style Glass Identity Card */}
-      <GlassPanel padded className="flex items-center gap-3.5">
-        <img
-          src="/logo.png"
-          alt="LTMsav"
-          className="w-13 h-13 rounded-2xl border border-[var(--glass-border)] bg-[var(--glass-control)] p-1.5"
-        />
-        <div className="min-w-0 flex-1">
-          <div className="text-[18px] font-bold text-[var(--fg)] truncate">
-            {settings.userProfile?.displayName || 'LTMsav Personal'}
-          </div>
-          <div className="text-[12px] text-[var(--fg-muted)]">
-            v{release.versionName} · Offline-first · Schema v8
-          </div>
-        </div>
-      </GlassPanel>
+      {/* LTMsav Member Passport Identity Card */}
+      <MemberPassportCard
+        displayName={settings.userProfile?.displayName || 'LTMsav Personal'}
+        versionName={release.versionName}
+        walletCount={accounts.filter(a => !a.deletedAt).length}
+        txCount={transactions.filter(t => !t.deletedAt).length}
+        cloudConnected={Boolean(settings.cloudToken)}
+      />
 
       {/* LTMsav Cloud (D1 1-latest-backup + E2E AES-GCM-256) */}
       <CloudProfileSection
@@ -200,12 +252,56 @@ export const ProfileScreen: React.FC<ProfileScreenProps> = ({
       {/* Group 2: Security & Appearance */}
       <div>
         <SectionLabel>Giao diện & Bảo mật</SectionLabel>
+        <GlassPanel padded className="space-y-2.5 mb-2.5">
+          <div className="flex items-center justify-between gap-2">
+            <p className="text-[13.5px] font-bold text-[var(--fg)]">Kho giao diện (Theme Studio)</p>
+            <button
+              type="button"
+              onClick={() => onUpdateSettings({ ...settings, visualTheme: 'auto' })}
+              className="text-[11px] font-semibold text-[var(--accent)]"
+            >
+              Tự động
+            </button>
+          </div>
+          <div className="fg-theme-grid" role="group" aria-label="Chọn phong cách giao diện">
+            {THEME_GALLERY.map(t => {
+              const active = (settings.visualTheme || (isDark ? 'obsidian-gold' : 'glacier')) === t.id;
+              return (
+                <button
+                  key={t.id}
+                  type="button"
+                  aria-pressed={active}
+                  onClick={() => onUpdateSettings({ ...settings, visualTheme: t.id })}
+                  className="fg-theme-swatch text-left"
+                  style={{ background: t.bg, borderColor: active ? 'var(--accent)' : t.border }}
+                >
+                  <div className="flex items-center justify-between gap-2">
+                    <span className="inline-flex items-center gap-1.5">
+                      <span
+                        className="w-3.5 h-3.5 rounded-full"
+                        style={{ background: t.dot, border: `1px solid ${t.border}` }}
+                      />
+                      <span
+                        className="w-2 h-2 rounded-sm opacity-80"
+                        style={{ background: 'var(--expense)' }}
+                        aria-hidden="true"
+                      />
+                    </span>
+                    {active && <Check size={14} style={{ color: t.fg }} />}
+                  </div>
+                  <p className="text-[12px] font-extrabold mt-2 leading-snug" style={{ color: t.fg }}>{t.name}</p>
+                  <p className="text-[10px] mt-0.5 leading-snug" style={{ color: t.muted }}>{t.desc}</p>
+                </button>
+              );
+            })}
+          </div>
+        </GlassPanel>
         <GlassPanel divided>
           <Row
             onClick={onToggleTheme}
             icon={isDark ? <Sun size={18} style={{ color: 'var(--warning)' }} /> : <Moon size={18} style={{ color: 'var(--accent-2)' }} />}
-            title="Giao diện Liquid Glass"
-            subtitle={isDark ? 'Chế độ tối (Dark Glass)' : 'Chế độ sáng (Clear Light Glass)'}
+            title="Chế độ Thủy Mặc"
+            subtitle={isDark ? 'Chế độ tối (Huyền Mặc)' : 'Chế độ sáng (Giấy Tuyên)'}
             trailing={<ChevronRight size={16} className="text-[var(--fg-muted)]" />}
           />
           <Row
@@ -241,22 +337,47 @@ export const ProfileScreen: React.FC<ProfileScreenProps> = ({
         <SectionLabel>Thông tin & Cập nhật</SectionLabel>
         <GlassPanel divided>
           <Row
-            onClick={() => void handleCheckOta()}
+            onClick={() => {
+              if (otaState?.status === 'ready' || otaState?.status === 'downloading') {
+                onOpenOtaModal?.();
+              } else {
+                void handleCheckOta();
+              }
+            }}
             icon={<ArrowDownToLine size={18} style={{ color: 'var(--accent)' }} />}
             title="Kiểm tra cập nhật (OTA)"
-            subtitle={otaStatus || `Phiên bản hiện tại v${release.versionName}`}
+            subtitle={
+              otaState?.status === 'ready'
+                ? `Đã tải sẵn v${otaState.version} · Bấm để cài đặt`
+                : otaState?.status === 'downloading'
+                  ? `Đang tải v${otaState.version} (${otaState.percent}%)...`
+                  : otaStatus || `Phiên bản hiện tại v${release.versionName}`
+            }
             trailing={
               <span className="text-[11px] font-semibold px-2.5 py-1 rounded-full bg-[var(--glass-control)] border border-[var(--glass-border)] text-[var(--fg-muted)]">
-                {otaChecking ? 'Đang check...' : `v${release.versionName}`}
+                {otaChecking
+                  ? 'Đang check...'
+                  : otaState?.status === 'ready'
+                    ? 'Cài ngay'
+                    : otaState?.status === 'downloading'
+                      ? `${otaState.percent}%`
+                      : `v${release.versionName}`}
               </span>
             }
+          />
+          <Row
+            onClick={() => onOpenWhatsNew?.()}
+            icon={<Sparkles size={18} style={{ color: 'var(--accent-2)' }} />}
+            title={`Có gì mới (v${release.versionName})`}
+            subtitle="Xem lại lịch sử cập nhật & tính năng mới"
+            trailing={<ChevronRight size={16} className="text-[var(--fg-muted)]" />}
           />
           <Row
             onClick={() => {
               setSupportCopied(false);
               setSupportSheet(true);
             }}
-            icon={<Heart size={18} style={{ color: '#f43f5e' }} />}
+            icon={<Heart size={18} style={{ color: 'var(--expense)' }} />}
             title="Ủng hộ tác giả"
             subtitle="Mời tác giả một ly cà phê ☕"
             trailing={<ChevronRight size={16} className="text-[var(--fg-muted)]" />}
@@ -313,9 +434,15 @@ export const ProfileScreen: React.FC<ProfileScreenProps> = ({
               <span className="text-[11px] text-[var(--fg-muted)] block">Chủ tài khoản</span>
               <span className="text-[13.5px] font-semibold text-[var(--fg)]">Tran Minh Loc</span>
             </div>
-            <div className="flex items-center justify-between gap-2 px-3.5 py-2.5 rounded-2xl bg-emerald-500/10 border border-emerald-500/30">
+            <div
+              className="flex items-center justify-between gap-2 px-3.5 py-2.5 rounded-2xl"
+              style={{
+                background: 'color-mix(in srgb, var(--income) 10%, var(--glass-well))',
+                border: '1px solid color-mix(in srgb, var(--income) 28%, transparent)',
+              }}
+            >
               <div className="min-w-0">
-                <span className="text-[11px] text-emerald-600 dark:text-emerald-400 block">Số tài khoản</span>
+                <span className="text-[11px] font-semibold block" style={{ color: 'var(--income)' }}>Số tài khoản</span>
                 <span className="text-[15px] font-extrabold text-[var(--fg)] tabular-nums">4444444790</span>
               </div>
               <GlassButton size="sm" variant="primary" onClick={handleCopyBankAccount}>

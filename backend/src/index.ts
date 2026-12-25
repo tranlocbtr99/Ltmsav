@@ -622,6 +622,97 @@ export default {
           const data = await gemRes.json();
           return json(data);
         }
+
+        if (req.method === 'POST' && path === '/api/ai/scan-receipt') {
+          if (!env.GEMINI_API_KEY) return json({ error: 'Máy chủ chưa cấu hình GEMINI_API_KEY.' }, 503);
+          const day = new Date().toISOString().slice(0, 10);
+          const usage = await env.DB.prepare('SELECT request_count FROM ai_usage_daily WHERE user_id = ? AND day = ?')
+            .bind(user.id, day).first<{ request_count: number }>();
+          if ((usage?.request_count || 0) >= 60) {
+            return json({ error: 'Bạn đã đạt giới hạn AI hôm nay (60 lượt).' }, 429);
+          }
+
+          const body = (await req.json()) as {
+            imageBase64?: string;
+            mimeType?: string;
+            accounts?: string[];
+            categories?: string[];
+            localDate?: string;
+          };
+          const imageBase64 = typeof body.imageBase64 === 'string' ? body.imageBase64.trim() : '';
+          const mimeType = typeof body.mimeType === 'string' ? body.mimeType.trim() : 'image/jpeg';
+          if (!imageBase64 || imageBase64.length > 4_000_000) {
+            return json({ error: 'Ảnh hóa đơn không hợp lệ hoặc quá lớn (tối đa ~3MB).' }, 400);
+          }
+          if (!['image/jpeg', 'image/png', 'image/webp'].includes(mimeType)) {
+            return json({ error: 'Định dạng ảnh chưa hỗ trợ (chỉ nhận JPEG/PNG/WebP).' }, 400);
+          }
+          const accounts = Array.isArray(body.accounts) ? body.accounts.slice(0, 50).map(String) : [];
+          const categories = Array.isArray(body.categories) ? body.categories.slice(0, 80).map(String) : [];
+          const today = typeof body.localDate === 'string' && /^\d{4}-\d{2}-\d{2}$/.test(body.localDate) ? body.localDate : day;
+
+          const receiptPrompt = `Bạn là trợ lý trích xuất hóa đơn & biên lai chuyển khoản ngân hàng Việt Nam cho ứng dụng LTMsav.
+Đọc ảnh và trả về DUY NHẤT JSON hợp lệ theo mẫu:
+{
+  "intent": "transaction_command",
+  "needs_confirmation": true,
+  "analysis": "Tóm tắt ngắn gọn bằng tiếng Việt (tên cửa hàng/ngân hàng, số tiền, ngày).",
+  "commands": [
+    {
+      "kind": "expense" | "income" | "transfer",
+      "amount": 45000,
+      "currency": "VND",
+      "account": "tên ví phù hợp nhất hoặc ''",
+      "category": "tên danh mục phù hợp nhất hoặc ''",
+      "date": "YYYY-MM-DD",
+      "description": "Mô tả ngắn gọn"
+    }
+  ]
+}
+Danh sách ví hiện có: ${JSON.stringify(accounts)}
+Danh sách danh mục hiện có: ${JSON.stringify(categories)}
+Ngày mặc định nếu ảnh không ghi rõ: ${today}
+Nếu ảnh KHÔNG phải hóa đơn hoặc biên lai tài chính, trả "commands": [] và giải thích trong "analysis".`;
+
+          const gemRes = await fetch(
+            `https://generativelanguage.googleapis.com/v1beta/models/gemini-2.5-flash:generateContent?key=${encodeURIComponent(env.GEMINI_API_KEY)}`,
+            {
+              method: 'POST',
+              headers: { 'Content-Type': 'application/json' },
+              body: JSON.stringify({
+                contents: [{
+                  role: 'user',
+                  parts: [
+                    { text: receiptPrompt },
+                    { inlineData: { mimeType, data: imageBase64 } },
+                  ],
+                }],
+                generationConfig: { temperature: 0, responseMimeType: 'application/json' },
+              }),
+            }
+          );
+          if (!gemRes.ok) return json({ error: 'Gemini Vision lỗi tạm thời.' }, 502);
+
+          await env.DB.prepare(
+            'INSERT INTO ai_usage_daily (user_id, day, request_count) VALUES (?, ?, 1) ON CONFLICT(user_id, day) DO UPDATE SET request_count = request_count + 1'
+          ).bind(user.id, day).run();
+
+          const raw = (await gemRes.json()) as { candidates?: { content?: { parts?: { text?: string }[] } }[] };
+          const text = raw?.candidates?.[0]?.content?.parts?.[0]?.text || '';
+          try {
+            const parsed = JSON.parse(text);
+            return json({
+              intent: 'transaction_command',
+              mode: 'transaction_command',
+              needs_confirmation: true,
+              analysis: typeof parsed.analysis === 'string' ? parsed.analysis : 'Đã đọc ảnh hóa đơn.',
+              answer: typeof parsed.analysis === 'string' ? parsed.analysis : 'Hãy kiểm tra lại trước khi lưu.',
+              commands: Array.isArray(parsed.commands) ? parsed.commands : [],
+            });
+          } catch {
+            return json({ error: 'Không phân tích được kết quả từ ảnh hóa đơn.' }, 502);
+          }
+        }
       }
 
       // --- Admin Routes (X-Admin-Key) ---

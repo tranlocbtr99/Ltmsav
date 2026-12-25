@@ -27,6 +27,7 @@ export const CategoryManager: React.FC<CategoryActions & { categories: Category[
           { value: 'lend', label: t('loan') },
         ]}
       />
+      <div className="sm-divider" aria-hidden="true" />
       <CategoryPicker
         categories={categories}
         type={type}
