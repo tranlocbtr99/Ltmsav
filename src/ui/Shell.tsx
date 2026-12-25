@@ -34,9 +34,15 @@ export const TopBar: React.FC<{
         <button
           type="button"
           onClick={() => onNavigate('home')}
-          className="text-[20px] font-extrabold tracking-[-0.04em] text-[var(--fg)]"
+          className="inline-flex items-center gap-2 text-[20px] font-extrabold tracking-[-0.04em] text-[var(--fg)]"
         >
-          LTMsav
+          <img
+            src="/logo.png"
+            alt=""
+            aria-hidden="true"
+            className="w-7 h-7 rounded-[9px] border border-white/40 shadow-sm object-cover bg-white/15"
+          />
+          <span>LTMsav</span>
         </button>
 
         <div className="flex items-center gap-2">
@@ -137,7 +143,9 @@ export const FloatingDock: React.FC<{
               <Icon size={19} strokeWidth={active ? 2.2 : 1.8} />
               <span>{item.label}</span>
               {item.id === 'ledger' && pendingCount > 0 && (
-                <span className="absolute top-1.5 right-3 w-2 h-2 rounded-full bg-[var(--expense)]" />
+                <span className="absolute top-1 right-2 min-w-[16px] h-4 px-1 rounded-full bg-[var(--expense)] text-white text-[9.5px] font-extrabold leading-none flex items-center justify-center tabular-nums shadow-sm">
+                  {pendingCount > 9 ? '9+' : pendingCount}
+                </span>
               )}
             </button>
           );

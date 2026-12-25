@@ -1,5 +1,5 @@
 import React, { useEffect, useId, useState } from 'react';
-import { X, Plus, RotateCcw } from 'lucide-react';
+import { X, Plus, RotateCcw, BookmarkPlus } from 'lucide-react';
 import { confirmAction } from './Confirmation';
 import { DateField } from './DateField';
 import { IOSSelect } from './IOSSelect';
@@ -20,6 +20,27 @@ interface AddTransactionModalProps extends CategoryActions {
 }
 
 const AMOUNT_SHORTCUTS = [20000, 50000, 100000, 200000, 500000, 1000000];
+const TEMPLATE_KEY = 'ltmsav_tx_templates_v1';
+
+interface TxTemplateItem {
+  id: string;
+  label: string;
+  type: TransactionType;
+  amount: number;
+  accountId: string;
+  categoryId: string;
+  description: string;
+}
+
+function loadTemplates(): TxTemplateItem[] {
+  try {
+    const raw = localStorage.getItem(TEMPLATE_KEY);
+    const parsed = raw ? JSON.parse(raw) : [];
+    return Array.isArray(parsed) ? parsed.slice(0, 12) : [];
+  } catch {
+    return [];
+  }
+}
 
 export const AddTransactionModal: React.FC<AddTransactionModalProps> = ({
   accounts,
@@ -44,6 +65,42 @@ export const AddTransactionModal: React.FC<AddTransactionModalProps> = ({
   const [note, setNote] = useState<string>('');
   const [person, setPerson] = useState<string>('');
   const [submitError, setSubmitError] = useState('');
+  const [templates, setTemplates] = useState<TxTemplateItem[]>(loadTemplates);
+
+  const saveCurrentTemplate = () => {
+    if (numAmount <= 0 || !description.trim()) {
+      setSubmitError('Nhập số tiền và mô tả trước khi lưu mẫu.');
+      return;
+    }
+    const item: TxTemplateItem = {
+      id: `tpl_${Date.now()}`,
+      label: description.trim().slice(0, 24),
+      type,
+      amount: numAmount,
+      accountId,
+      categoryId,
+      description: description.trim(),
+    };
+    const next = [item, ...templates.filter(x => x.label !== item.label)].slice(0, 8);
+    setTemplates(next);
+    try { localStorage.setItem(TEMPLATE_KEY, JSON.stringify(next)); } catch {}
+    setSubmitError('');
+  };
+
+  const applyTemplate = (tpl: TxTemplateItem) => {
+    setType(tpl.type);
+    setAmount(String(tpl.amount));
+    if (accounts.some(a => a.id === tpl.accountId)) setAccountId(tpl.accountId);
+    if (tpl.categoryId) setCategoryId(tpl.categoryId);
+    setDescription(tpl.description);
+    setSubmitError('');
+  };
+
+  const removeTemplate = (id: string) => {
+    const next = templates.filter(x => x.id !== id);
+    setTemplates(next);
+    try { localStorage.setItem(TEMPLATE_KEY, JSON.stringify(next)); } catch {}
+  };
 
   useEffect(() => {
     if (isOpen) {
@@ -211,6 +268,42 @@ export const AddTransactionModal: React.FC<AddTransactionModalProps> = ({
               { value: 'lend', label: t('loan') },
             ]}
           />
+
+          {/* Quick Saved Templates (Mẫu ghi nhanh) */}
+          <div className="space-y-1.5">
+            <div className="flex items-center justify-between gap-2">
+              <span className="text-[11px] font-semibold text-[var(--fg-muted)]">Mẫu ghi nhanh (1 chạm)</span>
+              <button
+                type="button"
+                onClick={saveCurrentTemplate}
+                className="inline-flex items-center gap-1 text-[11px] font-bold text-[var(--accent)] fg-press"
+              >
+                <BookmarkPlus size={12} /> Lưu làm mẫu
+              </button>
+            </div>
+            {templates.length > 0 && (
+              <div className="flex items-center gap-1.5 overflow-x-auto pb-1">
+                {templates.map(tpl => (
+                  <div
+                    key={tpl.id}
+                    className="inline-flex items-center gap-1 shrink-0 rounded-full pl-2.5 pr-1 py-1 bg-[var(--glass-control)] border border-[var(--glass-border-outer)] text-[11px] font-semibold text-[var(--fg)]"
+                  >
+                    <button type="button" onClick={() => applyTemplate(tpl)} className="tabular-nums">
+                      {tpl.label} · {Math.round(tpl.amount / 1000)}k
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => removeTemplate(tpl.id)}
+                      aria-label={`Xóa mẫu ${tpl.label}`}
+                      className="w-4 h-4 rounded-full hover:bg-rose-500/20 flex items-center justify-center text-[var(--fg-muted)]"
+                    >
+                      <X size={10} />
+                    </button>
+                  </div>
+                ))}
+              </div>
+            )}
+          </div>
 
           {/* Hero Amount Card */}
           <div className="p-4 rounded-[24px] bg-[var(--glass-well)] border border-[var(--glass-border-outer)] space-y-3">

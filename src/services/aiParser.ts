@@ -10,11 +10,13 @@ import type {
   DebtOrLoan,
   InvestmentHolding,
   RecurringRule,
+  SavingsGoal,
   Transaction,
 } from '../types';
 import {
   agenticAssistantPrompt,
   buildDraftFeedbackMessage,
+  fold,
   isAiQuery,
   localDay,
   nonPostingReason,
@@ -25,9 +27,69 @@ import {
 } from './aiFinancial';
 import { buildFinancialContextSnapshot } from './aiContext';
 import { classifyAiIntent } from './aiIntentRouter';
-import { executeFinanceTool, LTMSAV_GEMINI_TOOLS } from './aiTools';
+import { executeFinanceTool, LiveFinanceStore, LTMSAV_GEMINI_TOOLS } from './aiTools';
 
 export { parseVietnameseFinancialCommand } from './aiFinancial';
+
+/**
+ * Instant, deterministic offline personal-finance Q&A powered by live local app data.
+ * Gives accurate Vietnamese answers even when offline or without a Gemini API key.
+ */
+export function answerPersonalFinanceOffline(
+  message: string,
+  store: LiveFinanceStore,
+  now = new Date()
+): string {
+  const s = fold(message);
+  const fmt = (n: number) => `${Math.round(n).toLocaleString('vi-VN')} ₫`;
+  const activeAccounts = store.accounts.filter(a => !a.deletedAt);
+
+  if (/\b(hu tiet kiem|muc tieu tiet kiem|quy du phong)\b/.test(s)) {
+    const goals = store.savingsGoals || [];
+    if (goals.length === 0) return 'Bạn chưa tạo **hũ tiết kiệm** nào. Vào **Kế hoạch → Tiết kiệm** để thêm mục tiêu nhé.';
+    const lines = goals.map(g => {
+      const pct = Math.min(100, Math.round((g.currentAmount / Math.max(1, g.targetAmount)) * 100));
+      return `- **${g.name}**: ${fmt(g.currentAmount)} / ${fmt(g.targetAmount)} (**${pct}%**)`;
+    });
+    return `**Tiến độ hũ tiết kiệm hiện tại:**\n${lines.join('\n')}`;
+  }
+
+  if (/\b(du bao|thieu hut|am tien|30 ngay)\b/.test(s)) {
+    const res = executeFinanceTool('get_cashflow_forecast', {}, store, now).response as any;
+    return `**Dự báo dòng tiền 30 ngày tới:**\n- Số dư khả dụng hiện tại: **${fmt(res.startBalanceVnd || 0)}**\n- Số dư thấp nhất dự kiến: **${fmt(res.minBalanceVnd || 0)}**\n- Số dư sau 30 ngày: **${fmt(res.endBalanceVnd || 0)}**\n- Cảnh báo thiếu hụt: **${res.alertsCount || 0} ngày**`;
+  }
+
+  if (/\b(ngan sach|han muc|vuot)\b/.test(s)) {
+    const res = executeFinanceTool('get_budgets_and_alerts', {}, store, now).response as any;
+    const list = Array.isArray(res.budgets) ? res.budgets : [];
+    if (list.length === 0) return 'Bạn chưa thiết lập **ngân sách tháng**. Vào **Kế hoạch → Ngân sách** để bắt đầu.';
+    return `**Tình trạng ngân sách tháng:**\n${list.map((b: any) => `- **${b.category}**: ${fmt(b.spentVnd)} / ${fmt(b.limitVnd)} (**${b.usagePercent}%**)`).join('\n')}`;
+  }
+
+  if (/\b(no|vay|the tin dung|tra gop)\b/.test(s)) {
+    const res = executeFinanceTool('get_debts_and_cards', {}, store, now).response as any;
+    const debts = Array.isArray(res.debtsAndLoans) ? res.debtsAndLoans : [];
+    const cards = Array.isArray(res.creditCards) ? res.creditCards : [];
+    const parts: string[] = [];
+    if (debts.length) parts.push(`**Khoản nợ & cho vay (${debts.length}):**\n${debts.map((d: any) => `- ${d.type === 'loan' ? 'Cho vay' : 'Nợ'} **${d.title}**: ${fmt(d.remainingAmountVnd)}`).join('\n')}`);
+    if (cards.length) parts.push(`**Thẻ tín dụng (${cards.length}):**\n${cards.map((c: any) => `- **${c.name}**: đã dùng ${fmt(c.usedVnd)} / ${fmt(c.limitVnd)} (**${c.utilizationPercent}%**)`).join('\n')}`);
+    return parts.length ? parts.join('\n\n') : 'Hiện bạn **không có khoản nợ hay thẻ tín dụng** nào đang mở.';
+  }
+
+  if (/\b(chi bao nhieu|tieu bao nhieu|da chi|chi tieu|thu bao nhieu|da thu|thu nhap|bao cao|thong ke|thang du)\b/.test(s)) {
+    const ym = `${now.getFullYear()}-${String(now.getMonth() + 1).padStart(2, '0')}`;
+    const q = executeFinanceTool('query_transactions', { startDate: `${ym}-01`, endDate: `${ym}-31` }, store, now).response as any;
+    const top = Array.isArray(q.categoryBreakdown) && q.categoryBreakdown.length > 0
+      ? `\n- Chi nhiều nhất: ${q.categoryBreakdown.slice(0, 3).map((c: any) => `**${c.category}** (${fmt(c.amountVnd)})`).join(', ')}`
+      : '';
+    return `**Tổng kết thu chi tháng ${now.getMonth() + 1}/${now.getFullYear()}:**\n- Thu vào: **+${fmt(q.totalIncomeVnd || 0)}**\n- Chi ra: **−${fmt(q.totalExpenseVnd || 0)}**\n- Chênh lệch: **${fmt((q.totalIncomeVnd || 0) - (q.totalExpenseVnd || 0))}**${top}`;
+  }
+
+  // Default: balance & wallet overview
+  const total = activeAccounts.reduce((sum, a) => sum + (a.balance || 0), 0);
+  const lines = activeAccounts.slice(0, 6).map(a => `- **${a.name}**: ${fmt(a.balance || 0)}`);
+  return `**Tổng số dư các ví hiện tại: ${fmt(total)}**\n${lines.length ? lines.join('\n') : '(Chưa có ví nào được tạo)'}`;
+}
 
 const GEMINI_MODEL = 'gemini-flash-lite-latest';
 const MAX_HISTORY_TURNS = 12;
@@ -39,6 +101,7 @@ export interface AiAdditionalContext {
   transactions?: Transaction[];
   investments?: InvestmentHolding[];
   recurringRules?: RecurringRule[];
+  savingsGoals?: SavingsGoal[];
   history?: AiChatTurn[];
   previousUsedFinancialContext?: boolean;
 }
@@ -293,6 +356,7 @@ export async function processAiMessage(
       debts: additionalContext?.debts || [],
       investments: additionalContext?.investments,
       recurringRules: additionalContext?.recurringRules,
+      savingsGoals: additionalContext?.savingsGoals,
       redactPii: settings?.aiRedactPii,
     };
 
@@ -373,6 +437,19 @@ export async function processAiMessage(
           commands: [],
         };
       }
+    }
+
+    // Offline fallback: still answer personal_finance questions accurately from local data!
+    if (mode === 'personal_finance') {
+      return {
+        intent: 'personal_finance',
+        mode: 'personal_finance',
+        usedFinancialContext: true,
+        needs_confirmation: false,
+        analysis: 'Trả lời trực tiếp từ dữ liệu cục bộ (Offline AI)',
+        answer: answerPersonalFinanceOffline(message, liveStore),
+        commands: [],
+      };
     }
 
     // No conversational provider available

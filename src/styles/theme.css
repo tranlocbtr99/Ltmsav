@@ -1297,3 +1297,1061 @@ html.dark .silver-splash {
 }
 
 .silver-delete-button:active { transform: scale(0.96); }
+
+/* ==========================================================================
+   Fragma-UI Inspired Micro-Interaction Primitives (LTMsav v7.0)
+   Pure CSS + tabular-nums + prefers-reduced-motion safe.
+   ========================================================================== */
+
+@keyframes fg-stamp {
+  0% { transform: scale(1.6) rotate(-14deg); opacity: 0; }
+  65% { transform: scale(0.94) rotate(-6deg); opacity: 1; }
+  100% { transform: scale(1) rotate(-6deg); opacity: 1; }
+}
+
+@keyframes fg-voice-ring {
+  0% { transform: scale(0.92); opacity: 0.7; }
+  100% { transform: scale(1.42); opacity: 0; }
+}
+
+.fg-press {
+  transition: transform 140ms var(--ease), opacity 160ms var(--ease), background-color 180ms var(--ease);
+}
+.fg-press:active { transform: scale(0.95); }
+
+/* ExpenseInbox ticket + stamp seal */
+.fg-ticket {
+  position: relative;
+  overflow: hidden;
+  transition: transform 220ms var(--ease), opacity 220ms var(--ease);
+}
+.fg-ticket[data-stamped="true"] {
+  opacity: 0.72;
+  transform: scale(0.985);
+}
+.fg-seal {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  padding: 2px 9px;
+  border-radius: 999px;
+  font-size: 10.5px;
+  font-weight: 800;
+  letter-spacing: 0.03em;
+  text-transform: uppercase;
+  border: 1.5px solid currentColor;
+  animation: fg-stamp 280ms var(--ease-spring) forwards;
+}
+
+/* AeroIsland floating alert pill on Home */
+.fg-island {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  width: 100%;
+  padding: 10px 14px;
+  border-radius: 999px;
+  background: rgba(15, 23, 42, 0.88);
+  color: #f8fafc;
+  border: 1px solid rgba(255, 255, 255, 0.16);
+  box-shadow: 0 12px 28px -10px rgba(15, 23, 42, 0.45), inset 0 1px 0 rgba(255, 255, 255, 0.22);
+  backdrop-filter: blur(16px) saturate(180%);
+  -webkit-backdrop-filter: blur(16px) saturate(180%);
+  transition: transform 160ms var(--ease), box-shadow 200ms var(--ease);
+}
+.fg-island:active { transform: scale(0.98); }
+
+/* LustreWallet stacked + flippable 3D card */
+.fg-lustre-stage {
+  perspective: 1100px;
+  position: relative;
+  height: 176px;
+}
+.fg-lustre-stack {
+  position: relative;
+  width: 100%;
+  height: 158px;
+  margin-top: 14px;
+  --foil: 30%;
+  --tilt: 0deg;
+}
+.fg-lustre-ghost {
+  position: absolute;
+  inset: 0;
+  border-radius: 24px;
+  pointer-events: none;
+  border: 1px solid rgba(255, 255, 255, 0.3);
+  transition: transform 320ms var(--ease-spring), opacity 260ms var(--ease);
+}
+.fg-lustre-flip {
+  position: relative;
+  width: 100%;
+  height: 100%;
+  transform-style: preserve-3d;
+  transition: transform 520ms var(--ease-spring);
+  transform: rotateY(calc(var(--flip, 0) * 180deg)) rotateZ(var(--tilt, 0deg));
+  cursor: pointer;
+}
+.fg-lustre-face {
+  position: absolute;
+  inset: 0;
+  border-radius: 24px;
+  padding: 18px 20px;
+  backface-visibility: hidden;
+  -webkit-backface-visibility: hidden;
+  border: 1px solid rgba(255, 255, 255, 0.42);
+  box-shadow: 0 18px 36px -14px rgba(15, 23, 42, 0.38), inset 0 1px 0 rgba(255, 255, 255, 0.55);
+  overflow: hidden;
+  display: flex;
+  flex-direction: column;
+  justify-content: space-between;
+}
+.fg-lustre-face::after {
+  content: "";
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+  background: radial-gradient(circle at var(--foil, 30%) 18%, rgba(255, 255, 255, 0.34), transparent 52%);
+}
+.fg-lustre-back {
+  transform: rotateY(180deg);
+}
+
+/* SavingsPots liquid fill */
+.fg-pot-bar {
+  position: relative;
+  height: 10px;
+  border-radius: 999px;
+  background: var(--glass-well);
+  overflow: hidden;
+}
+.fg-pot-fill {
+  height: 100%;
+  border-radius: 999px;
+  transition: width 460ms var(--ease-spring);
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.45);
+}
+
+/* BinUndo floating restore bar */
+.fg-bin-undo {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  padding: 10px 14px;
+  border-radius: 18px;
+  background: var(--glass-surface-strong);
+  border: 1px solid var(--glass-border);
+  box-shadow: var(--glass-shadow);
+}
+
+/* VoiceAtlas listening pulse */
+.fg-voice-btn {
+  position: relative;
+}
+.fg-voice-btn[data-listening="true"] {
+  background: var(--expense) !important;
+  color: #fff !important;
+}
+.fg-voice-btn[data-listening="true"]::after {
+  content: "";
+  position: absolute;
+  inset: -3px;
+  border-radius: 999px;
+  border: 2px solid var(--expense);
+  animation: fg-voice-ring 1.1s ease-out infinite;
+  pointer-events: none;
+}
+
+/* FrostPin keypad button */
+.fg-pin-key {
+  background: rgba(255, 255, 255, 0.08);
+  border: 1px solid rgba(255, 255, 255, 0.14);
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.2), 0 8px 18px -10px rgba(0, 0, 0, 0.55);
+  backdrop-filter: blur(12px);
+  -webkit-backdrop-filter: blur(12px);
+  transition: transform 110ms var(--ease), background-color 140ms var(--ease), border-color 140ms var(--ease);
+}
+.fg-pin-key:active {
+  transform: scale(0.92);
+  background: rgba(255, 255, 255, 0.2);
+  border-color: rgba(16, 185, 129, 0.5);
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .fg-seal,
+  .fg-voice-btn[data-listening="true"]::after { animation: none; }
+  .fg-lustre-flip,
+  .fg-lustre-ghost,
+  .fg-pot-fill,
+  .fg-ticket,
+  .fg-pin-key,
+  .fg-mascot-float { transition: none; animation: none; }
+}
+
+/* ==========================================================================
+   LTMsav v7.1 — Art-Directed Illustrated Surfaces (Fragma-UI + SVG Artwork)
+   ========================================================================== */
+
+@keyframes fg-float {
+  0%, 100% { transform: translateY(0px); }
+  50% { transform: translateY(-4px); }
+}
+
+.fg-mascot-float {
+  animation: fg-float 3.8s ease-in-out infinite;
+}
+
+.fg-hero-art {
+  position: relative;
+  overflow: hidden;
+  border-radius: 28px;
+  padding: 20px 18px 18px;
+  color: #ffffff;
+  background: linear-gradient(135deg, #0b2559 0%, #0f4fb8 52%, #0284c7 100%);
+  border: 1px solid rgba(255, 255, 255, 0.34);
+  box-shadow: 0 20px 42px -18px rgba(11, 37, 89, 0.62), inset 0 1px 0 rgba(255, 255, 255, 0.45);
+}
+html.dark .fg-hero-art {
+  background: linear-gradient(135deg, #071329 0%, #163a78 52%, #0369a1 100%);
+  border-color: rgba(147, 197, 253, 0.28);
+}
+.fg-hero-mesh {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+  opacity: 0.48;
+  mix-blend-mode: screen;
+  pointer-events: none;
+}
+.fg-hero-wave {
+  position: absolute;
+  left: 0;
+  right: 0;
+  bottom: 0;
+  width: 100%;
+  height: 62%;
+  pointer-events: none;
+}
+
+.fg-cashflow-pill {
+  position: relative;
+  overflow: hidden;
+  border-radius: 20px;
+  padding: 12px 13px;
+  color: #ffffff;
+  text-align: left;
+  border: 1px solid rgba(255, 255, 255, 0.28);
+  box-shadow: 0 12px 24px -14px rgba(15, 23, 42, 0.45), inset 0 1px 0 rgba(255, 255, 255, 0.35);
+}
+.fg-cashflow-pill img {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+  opacity: 0.36;
+  pointer-events: none;
+}
+
+.fg-illus-banner {
+  position: relative;
+  overflow: hidden;
+  border-radius: 24px;
+  padding: 16px 18px;
+  border: 1px solid rgba(255, 255, 255, 0.26);
+  box-shadow: 0 14px 30px -16px rgba(15, 23, 42, 0.45), inset 0 1px 0 rgba(255, 255, 255, 0.32);
+}
+.fg-illus-banner-img {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+  opacity: 0.55;
+  pointer-events: none;
+}
+.fg-illus-banner-scrim {
+  position: absolute;
+  inset: 0;
+  background: linear-gradient(90deg, rgba(9, 13, 22, 0.62) 0%, rgba(9, 13, 22, 0.22) 100%);
+  pointer-events: none;
+}
+
+.fg-empty-spotlight {
+  width: 126px;
+  height: 126px;
+  border-radius: 999px;
+  display: grid;
+  place-items: center;
+  background: radial-gradient(circle, rgba(0, 122, 255, 0.16) 0%, rgba(88, 86, 214, 0.05) 58%, transparent 76%);
+}
+
+/* Physical perforated ticket stub for ExpenseInbox */
+.fg-paper-ticket {
+  position: relative;
+  border-radius: 22px;
+  background: var(--glass-surface-strong);
+  border: 1px solid var(--glass-border);
+  box-shadow: var(--glass-shadow);
+  overflow: hidden;
+  transition: transform 220ms var(--ease), opacity 220ms var(--ease);
+}
+.fg-paper-ticket[data-stamped="true"] {
+  opacity: 0.72;
+  transform: scale(0.985);
+}
+.fg-paper-stub {
+  position: relative;
+  border-top: 1.5px dashed var(--glass-border-outer);
+  background: var(--glass-well);
+}
+.fg-paper-stub::before,
+.fg-paper-stub::after {
+  content: "";
+  position: absolute;
+  top: -9px;
+  width: 16px;
+  height: 16px;
+  border-radius: 999px;
+  background: var(--bg);
+  border: 1px solid var(--glass-border-outer);
+}
+.fg-paper-stub::before { left: -9px; }
+.fg-paper-stub::after { right: -9px; }
+
+/* Scenic SavingsPots card */
+.fg-scenic-pot {
+  border-radius: 24px;
+  overflow: hidden;
+  border: 1px solid var(--glass-border);
+  box-shadow: var(--glass-shadow);
+}
+.fg-scenic-art {
+  position: relative;
+  height: 118px;
+  overflow: hidden;
+}
+.fg-scenic-overlay {
+  position: absolute;
+  inset: 0;
+  padding: 12px 14px;
+  display: flex;
+  flex-direction: column;
+  justify-content: space-between;
+  background: linear-gradient(180deg, rgba(9, 13, 22, 0.22) 0%, rgba(9, 13, 22, 0.45) 100%);
+}
+
+/* Scenic Forecast Horizon Card */
+.fg-forecast-art {
+  position: relative;
+  overflow: hidden;
+  border-radius: 24px;
+  padding: 16px 18px;
+  border: 1px solid rgba(255, 255, 255, 0.28);
+  box-shadow: 0 14px 30px -14px rgba(15, 23, 42, 0.42), inset 0 1px 0 rgba(255, 255, 255, 0.35);
+}
+
+/* Fragma DayStrip 7-day quick filter */
+.fg-day-strip {
+  display: grid;
+  grid-template-columns: repeat(8, minmax(0, 1fr));
+  gap: 4px;
+}
+.fg-day-chip {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  min-height: 46px;
+  border-radius: 14px;
+  font-size: 11px;
+  font-weight: 700;
+  color: var(--fg-muted);
+  background: var(--glass-control);
+  border: 1px solid var(--glass-border-outer);
+  transition: transform 130ms var(--ease), background-color 160ms var(--ease), color 160ms var(--ease);
+}
+.fg-day-chip:active { transform: scale(0.93); }
+.fg-day-chip[aria-pressed="true"] {
+  background: linear-gradient(135deg, var(--accent), var(--accent-2));
+  color: #ffffff;
+  border-color: rgba(255, 255, 255, 0.35);
+  box-shadow: 0 6px 14px -6px rgba(0, 122, 255, 0.55);
+}
+
+/* AI Studio Mascot Hero */
+.fg-ai-hero {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  padding: 12px 14px;
+  border-radius: 22px;
+  background: linear-gradient(135deg, rgba(0, 122, 255, 0.12), rgba(88, 86, 214, 0.12));
+  border: 1px solid var(--glass-border);
+  box-shadow: inset 0 1px 0 var(--glass-rim);
+}
+
+/* ==========================================================================
+   LTMsav v1.0.0.2 — Flagship Grand Overhaul & 4-Theme Studio
+   ========================================================================== */
+
+/* 1. Glacier Crystal (Apple VisionOS cobalt glass) */
+:root[data-vtheme="glacier"] {
+  --bg: #e7eefb;
+  --accent: #0b5fff;
+  --accent-2: #4f46e5;
+  --hero-grad: linear-gradient(135deg, #07193f 0%, #0b46b5 52%, #0284c7 100%);
+  --hero-glow: rgba(11, 95, 255, 0.44);
+}
+html.dark[data-vtheme="glacier"] {
+  --bg: #040915;
+  --accent: #4c9dff;
+  --accent-2: #818cf8;
+  --hero-grad: linear-gradient(135deg, #050f27 0%, #103274 52%, #0369a1 100%);
+  --hero-glow: rgba(76, 157, 255, 0.36);
+}
+
+/* 2. Obsidian Gold (Private Banking / Revolut Ultra) */
+:root[data-vtheme="obsidian-gold"] {
+  --bg: #f1ede6;
+  --accent: #9a6b16;
+  --accent-2: #1f2937;
+  --hero-grad: linear-gradient(135deg, #0b0d14 0%, #1c1917 50%, #3b2d16 100%);
+  --hero-glow: rgba(200, 154, 61, 0.34);
+}
+:root[data-vtheme="obsidian-gold"] .lg-aurora-1 {
+  background: radial-gradient(circle at center, rgba(212, 168, 72, 0.30) 0%, rgba(180, 134, 48, 0.08) 46%, transparent 72%);
+}
+:root[data-vtheme="obsidian-gold"] .lg-aurora-2 {
+  background: radial-gradient(circle at center, rgba(30, 41, 59, 0.24) 0%, rgba(56, 78, 122, 0.06) 46%, transparent 72%);
+}
+html.dark[data-vtheme="obsidian-gold"] {
+  --bg: #06070c;
+  --accent: #e6be6a;
+  --accent-2: #c89a3d;
+  --hero-grad: linear-gradient(135deg, #090b12 0%, #171512 52%, #332612 100%);
+  --hero-glow: rgba(230, 190, 106, 0.28);
+}
+html.dark[data-vtheme="obsidian-gold"] .lg-aurora-1 {
+  background: radial-gradient(circle at center, rgba(200, 154, 61, 0.26) 0%, rgba(160, 118, 36, 0.07) 48%, transparent 72%);
+}
+html.dark[data-vtheme="obsidian-gold"] .lg-aurora-2 {
+  background: radial-gradient(circle at center, rgba(37, 62, 125, 0.34) 0%, rgba(30, 41, 59, 0.08) 48%, transparent 72%);
+}
+html.dark[data-vtheme="obsidian-gold"] .lg-aurora-3 {
+  background: radial-gradient(circle at center, rgba(16, 120, 92, 0.18) 0%, rgba(15, 23, 42, 0.06) 50%, transparent 72%);
+}
+html.dark[data-vtheme="obsidian-gold"] .lg-btn-primary,
+html.dark[data-vtheme="obsidian-gold"] .lg-orb-primary {
+  color: #161106;
+  border-color: rgba(255, 236, 179, 0.55);
+  box-shadow: inset 0 1.5px 0 rgba(255, 245, 205, 0.7), 0 10px 24px -8px rgba(230, 190, 106, 0.45);
+}
+
+/* 3. Emerald Prestige (Private Wealth Green + Champagne) */
+:root[data-vtheme="emerald-prestige"] {
+  --bg: #e7f3ee;
+  --accent: #047857;
+  --accent-2: #0f766e;
+  --hero-grad: linear-gradient(135deg, #022c22 0%, #065f46 52%, #0f766e 100%);
+  --hero-glow: rgba(16, 185, 129, 0.38);
+}
+:root[data-vtheme="emerald-prestige"] .lg-aurora-1 {
+  background: radial-gradient(circle at center, rgba(16, 185, 129, 0.32) 0%, transparent 72%);
+}
+:root[data-vtheme="emerald-prestige"] .lg-aurora-2 {
+  background: radial-gradient(circle at center, rgba(217, 169, 71, 0.24) 0%, transparent 72%);
+}
+html.dark[data-vtheme="emerald-prestige"] {
+  --bg: #040d0a;
+  --accent: #34d399;
+  --accent-2: #d4a848;
+  --hero-grad: linear-gradient(135deg, #021a14 0%, #064e3b 52%, #134e4a 100%);
+  --hero-glow: rgba(52, 211, 153, 0.30);
+}
+html.dark[data-vtheme="emerald-prestige"] .lg-aurora-1 {
+  background: radial-gradient(circle at center, rgba(16, 185, 129, 0.30) 0%, transparent 72%);
+}
+html.dark[data-vtheme="emerald-prestige"] .lg-aurora-2 {
+  background: radial-gradient(circle at center, rgba(212, 168, 72, 0.20) 0%, transparent 72%);
+}
+
+/* 4. Aurora Violet (Modern Cosmic Fintech) */
+:root[data-vtheme="aurora-violet"] {
+  --bg: #eeeafe;
+  --accent: #6d28d9;
+  --accent-2: #db2777;
+  --hero-grad: linear-gradient(135deg, #1e1b4b 0%, #5b21b6 54%, #9d174d 100%);
+  --hero-glow: rgba(139, 92, 246, 0.42);
+}
+:root[data-vtheme="aurora-violet"] .lg-aurora-1 {
+  background: radial-gradient(circle at center, rgba(139, 92, 246, 0.34) 0%, transparent 72%);
+}
+:root[data-vtheme="aurora-violet"] .lg-aurora-2 {
+  background: radial-gradient(circle at center, rgba(236, 72, 153, 0.26) 0%, transparent 72%);
+}
+html.dark[data-vtheme="aurora-violet"] {
+  --bg: #080513;
+  --accent: #a78bfa;
+  --accent-2: #f472b6;
+  --hero-grad: linear-gradient(135deg, #130e35 0%, #4c1d95 54%, #831843 100%);
+  --hero-glow: rgba(167, 139, 250, 0.34);
+}
+
+/* Active Dock subtle glowing crest */
+.lg-dock-tab[aria-current="page"]::after {
+  content: "";
+  position: absolute;
+  bottom: 5px;
+  width: 18px;
+  height: 3px;
+  border-radius: 999px;
+  background: var(--accent);
+  box-shadow: 0 0 10px var(--accent);
+  opacity: 0.9;
+}
+
+/* Grand Wealth Hero Stage */
+@keyframes fg-sheen-sweep {
+  0%   { transform: translateX(-120%) skewX(-18deg); }
+  100% { transform: translateX(220%) skewX(-18deg); }
+}
+
+.fg-grand-hero {
+  position: relative;
+  overflow: hidden;
+  border-radius: 30px;
+  padding: 20px 18px 18px;
+  color: #ffffff;
+  background: var(--hero-grad, linear-gradient(135deg, #0b1930 0%, #163a78 52%, #0284c7 100%));
+  border: 1px solid rgba(255, 255, 255, 0.28);
+  box-shadow:
+    0 24px 48px -18px var(--hero-glow, rgba(11, 37, 89, 0.55)),
+    0 8px 20px -10px rgba(0, 0, 0, 0.35),
+    inset 0 1.5px 0 rgba(255, 255, 255, 0.42);
+}
+.fg-grand-hero-art {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+  opacity: 0.72;
+  pointer-events: none;
+}
+.fg-grand-hero-scrim {
+  position: absolute;
+  inset: 0;
+  background:
+    linear-gradient(180deg, rgba(6, 10, 20, 0.42) 0%, rgba(6, 10, 20, 0.32) 45%, rgba(6, 10, 20, 0.62) 100%),
+    radial-gradient(circle at 82% 16%, rgba(255, 255, 255, 0.16) 0%, transparent 45%);
+  pointer-events: none;
+}
+.fg-grand-hero-sheen {
+  position: absolute;
+  top: 0;
+  bottom: 0;
+  width: 38%;
+  background: linear-gradient(90deg, transparent, rgba(255, 255, 255, 0.12), transparent);
+  pointer-events: none;
+  animation: fg-sheen-sweep 8.5s ease-in-out infinite;
+}
+
+.fg-ratio-track {
+  height: 5px;
+  border-radius: 999px;
+  background: rgba(255, 255, 255, 0.18);
+  overflow: hidden;
+  display: flex;
+}
+.fg-ratio-fill {
+  height: 100%;
+  transition: width 520ms var(--ease);
+}
+
+/* Luxury Metallic Bank Card */
+.fg-metal-card {
+  overflow: hidden;
+  border: 1px solid rgba(255, 255, 255, 0.32);
+  box-shadow:
+    0 18px 34px -14px rgba(2, 6, 23, 0.55),
+    inset 0 1.5px 0 rgba(255, 255, 255, 0.45),
+    inset 0 -1px 0 rgba(255, 255, 255, 0.16);
+}
+.lg-wallet-card.fg-metal-card {
+  position: relative;
+}
+.fg-metal-tex {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+  opacity: 0.72;
+  pointer-events: none;
+}
+.fg-metal-foil {
+  position: absolute;
+  inset: 0;
+  background: linear-gradient(
+    118deg,
+    rgba(255, 255, 255, 0.22) 0%,
+    rgba(255, 255, 255, 0.04) 30%,
+    rgba(255, 255, 255, 0.16) 52%,
+    rgba(0, 0, 0, 0.22) 100%
+  );
+  pointer-events: none;
+}
+
+/* Net Worth Crown Card */
+.fg-networth-crown {
+  position: relative;
+  overflow: hidden;
+  border-radius: 28px;
+  color: #ffffff;
+  background: var(--hero-grad, linear-gradient(135deg, #0b0d14, #1e293b));
+  border: 1px solid rgba(255, 255, 255, 0.28);
+  box-shadow: 0 22px 44px -18px var(--hero-glow, rgba(15, 23, 42, 0.6)), inset 0 1.5px 0 rgba(255, 255, 255, 0.36);
+}
+
+/* BloomStats Glowing Donut Ring */
+.fg-bloom-ring {
+  filter: drop-shadow(0 6px 14px rgba(15, 23, 42, 0.16));
+}
+
+/* AI Oracle Command Studio */
+.fg-ai-studio {
+  position: relative;
+  overflow: hidden;
+  display: flex;
+  align-items: center;
+  gap: 13px;
+  padding: 14px 15px;
+  border-radius: 26px;
+  color: #ffffff;
+  background: var(--hero-grad, linear-gradient(135deg, #0b1430 0%, #312e81 55%, #0ea5e9 100%));
+  border: 1px solid rgba(255, 255, 255, 0.26);
+  box-shadow: 0 18px 36px -16px var(--hero-glow, rgba(49, 46, 129, 0.55)), inset 0 1px 0 rgba(255, 255, 255, 0.38);
+}
+.fg-ai-orb-wrap {
+  position: relative;
+  width: 62px;
+  height: 62px;
+  border-radius: 999px;
+  padding: 2px;
+  background: conic-gradient(from 0deg, rgba(125, 211, 252, 0.9), rgba(167, 139, 250, 0.9), rgba(251, 191, 36, 0.9), rgba(125, 211, 252, 0.9));
+  box-shadow: 0 0 22px rgba(96, 165, 250, 0.45);
+  flex-shrink: 0;
+}
+.fg-ai-orb-img {
+  width: 100%;
+  height: 100%;
+  border-radius: 999px;
+  object-fit: cover;
+  display: block;
+}
+
+.fg-cmd-grid {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 10px;
+}
+.fg-cmd-tile {
+  position: relative;
+  overflow: hidden;
+  text-align: left;
+  padding: 13px 13px;
+  border-radius: 22px;
+  background: var(--glass-surface-strong);
+  border: 1px solid var(--glass-border);
+  box-shadow: var(--glass-shadow), inset 0 1px 0 var(--glass-rim);
+  transition: transform 180ms var(--ease-spring), border-color 180ms var(--ease);
+}
+.fg-cmd-tile:active { transform: scale(0.95); }
+
+/* VoiceAtlas Equalizer */
+@keyframes fg-eq {
+  0%, 100% { transform: scaleY(0.32); }
+  50% { transform: scaleY(1); }
+}
+.fg-voice-wave {
+  display: inline-flex;
+  align-items: center;
+  gap: 3px;
+  height: 18px;
+}
+.fg-voice-wave span {
+  width: 3px;
+  height: 100%;
+  border-radius: 999px;
+  background: var(--expense);
+  transform-origin: center;
+  animation: fg-eq 0.9s ease-in-out infinite;
+}
+.fg-voice-wave span:nth-child(2) { animation-delay: 0.14s; }
+.fg-voice-wave span:nth-child(3) { animation-delay: 0.28s; }
+.fg-voice-wave span:nth-child(4) { animation-delay: 0.42s; }
+.fg-voice-wave span:nth-child(5) { animation-delay: 0.2s; }
+
+/* Profile Member Passport */
+.fg-passport-card {
+  position: relative;
+  overflow: hidden;
+  border-radius: 28px;
+  padding: 18px;
+  color: #ffffff;
+  background: var(--hero-grad, linear-gradient(135deg, #0b0d14, #1e293b));
+  border: 1px solid rgba(255, 255, 255, 0.28);
+  box-shadow: 0 20px 42px -18px var(--hero-glow, rgba(15, 23, 42, 0.6)), inset 0 1.5px 0 rgba(255, 255, 255, 0.36);
+}
+.fg-passport-stats {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 8px;
+  margin-top: 14px;
+}
+
+/* Theme Studio Gallery */
+.fg-theme-grid {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 10px;
+}
+.fg-theme-swatch {
+  position: relative;
+  overflow: hidden;
+  border-radius: 20px;
+  padding: 12px;
+  text-align: left;
+  color: #ffffff;
+  border: 1.5px solid rgba(255, 255, 255, 0.28);
+  box-shadow: 0 10px 22px -12px rgba(2, 6, 23, 0.45);
+  transition: transform 160ms var(--ease-spring), box-shadow 160ms var(--ease);
+}
+.fg-theme-swatch:active { transform: scale(0.96); }
+.fg-theme-swatch[aria-pressed="true"] {
+  border-color: var(--accent);
+  box-shadow: 0 0 0 2.5px var(--accent), 0 12px 24px -12px rgba(2, 6, 23, 0.55);
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .fg-grand-hero-sheen,
+  .fg-voice-wave span { animation: none; }
+}
+
+/* ==========================================================================
+   LTMsav v1.0.0.3 — OTA Progress Bar + Animated Savings Spirit Pet
+   ========================================================================== */
+
+.fg-ota-track {
+  height: 9px;
+  border-radius: 999px;
+  background: var(--glass-well);
+  border: 1px solid var(--glass-border-outer);
+  overflow: hidden;
+}
+.fg-ota-progress {
+  height: 100%;
+  border-radius: 999px;
+  background: linear-gradient(90deg, var(--accent), var(--accent-2));
+  transition: width 180ms ease-out;
+  box-shadow: 0 0 12px var(--accent);
+}
+
+.fg-pet-card {
+  border-radius: 28px;
+  overflow: hidden;
+  border: 1px solid var(--glass-border);
+  box-shadow: var(--glass-shadow);
+}
+.fg-pet-stage {
+  position: relative;
+  padding: 13px 14px 12px;
+  overflow: hidden;
+}
+html.dark .fg-pet-stage {
+  background: linear-gradient(160deg, #1d1429 0%, #162238 56%, #0c1f25 100%) !important;
+}
+.fg-pet-bubble {
+  max-width: 92%;
+  padding: 7px 13px;
+  border-radius: 18px;
+  background: rgba(255, 255, 255, 0.88);
+  color: #1e293b;
+  font-size: 11.5px;
+  font-weight: 700;
+  text-align: center;
+  line-height: 1.35;
+  box-shadow: 0 8px 20px -10px rgba(15, 23, 42, 0.25);
+  border: 1px solid rgba(255, 255, 255, 0.8);
+}
+html.dark .fg-pet-bubble {
+  background: rgba(255, 255, 255, 0.14);
+  color: #f8fafc;
+  border-color: rgba(255, 255, 255, 0.24);
+  backdrop-filter: blur(10px);
+}
+
+@keyframes pet-breathe {
+  0%, 100% { transform: scaleY(1) translateY(0); }
+  50%      { transform: scaleY(1.035) translateY(-2px); }
+}
+@keyframes pet-joy {
+  0%, 100% { transform: translateY(0) scale(1); }
+  45%      { transform: translateY(-9px) scale(1.04, 0.96); }
+}
+@keyframes pet-jump {
+  0%   { transform: translateY(0) scale(1, 1); }
+  30%  { transform: translateY(-18px) scale(0.95, 1.07); }
+  65%  { transform: translateY(2px) scale(1.06, 0.93); }
+  100% { transform: translateY(0) scale(1, 1); }
+}
+@keyframes pet-shiver {
+  0%, 100% { transform: translateX(0); }
+  25%      { transform: translateX(-2px) rotate(-1deg); }
+  75%      { transform: translateX(2px) rotate(1deg); }
+}
+@keyframes pet-sleep {
+  0%, 100% { transform: scaleY(1); }
+  50%      { transform: scaleY(1.045) scaleX(0.98); }
+}
+@keyframes pet-tail {
+  0%, 100% { transform: rotate(-6deg); }
+  50%      { transform: rotate(12deg); }
+}
+@keyframes pet-blink {
+  0%, 92%, 100% { transform: scaleY(1); }
+  96%           { transform: scaleY(0.1); }
+}
+@keyframes pet-wing-l {
+  0%, 100% { transform: rotate(0deg); }
+  50%      { transform: rotate(-10deg); }
+}
+@keyframes pet-wing-r {
+  0%, 100% { transform: rotate(0deg); }
+  50%      { transform: rotate(10deg); }
+}
+@keyframes pet-orbit {
+  0%   { opacity: 0.72; }
+  50%  { opacity: 1; }
+  100% { opacity: 0.72; }
+}
+@keyframes pet-float-heart {
+  0%   { opacity: 1; transform: translateY(0) scale(0.7); }
+  100% { opacity: 0; transform: translateY(-48px) scale(1.25); }
+}
+@keyframes pet-zzz {
+  0%   { opacity: 0; transform: translateY(4px); }
+  45%  { opacity: 0.95; }
+  100% { opacity: 0; transform: translateY(-12px); }
+}
+
+.fg-pet-breathe { animation: pet-breathe 2.8s ease-in-out infinite; }
+.fg-pet-joy     { animation: pet-joy 1.15s ease-in-out infinite; }
+.fg-pet-jump    { animation: pet-jump 0.52s cubic-bezier(0.34, 1.56, 0.64, 1); }
+.fg-pet-shiver  { animation: pet-shiver 0.8s ease-in-out infinite; }
+.fg-pet-sleep   { animation: pet-sleep 3.6s ease-in-out infinite; }
+.fg-pet-tail    { animation: pet-tail 1.8s ease-in-out infinite; }
+.fg-pet-blink   { animation: pet-blink 4.2s ease-in-out infinite; }
+.fg-pet-wing-l  { animation: pet-wing-l 2.2s ease-in-out infinite; }
+.fg-pet-wing-r  { animation: pet-wing-r 2.2s ease-in-out infinite; }
+.fg-pet-orbit   { animation: pet-orbit 3s ease-in-out infinite; }
+.fg-pet-zzz     { animation: pet-zzz 2.6s ease-in-out infinite; }
+.fg-pet-sparkle { animation: pet-orbit 1.4s ease-in-out infinite; }
+
+.fg-pet-heart {
+  position: absolute;
+  top: 28%;
+  pointer-events: none;
+  animation: pet-float-heart 1.05s ease-out forwards;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .fg-pet-breathe,
+  .fg-pet-joy,
+  .fg-pet-jump,
+  .fg-pet-shiver,
+  .fg-pet-sleep,
+  .fg-pet-tail,
+  .fg-pet-blink,
+  .fg-pet-wing-l,
+  .fg-pet-wing-r,
+  .fg-pet-orbit,
+  .fg-pet-zzz,
+  .fg-pet-sparkle,
+  .fg-pet-heart,
+  .fg-pet-ribbon,
+  .fg-pet-pearl,
+  .fg-pet-cloud {
+    animation: none;
+  }
+}
+
+/* ==========================================================================
+   LTMsav v1.0.0.4 — Chinese 3D Ink-Wash Sanctuary (Sơn Thủy Thủy Mặc)
+   ========================================================================== */
+
+.fg-shuimo-stage {
+  position: relative;
+  padding: 13px 14px 12px;
+  overflow: hidden;
+  background: linear-gradient(180deg, #f8f4ea 0%, #ede6d6 56%, #d9e2e2 100%);
+  border-bottom: 1px solid rgba(180, 125, 30, 0.2);
+}
+html.dark .fg-shuimo-stage {
+  background: linear-gradient(180deg, #0b1320 0%, #14222c 54%, #1d3136 100%);
+  border-bottom-color: rgba(245, 210, 122, 0.18);
+}
+
+.fg-shuimo-mini {
+  background: linear-gradient(125deg, rgba(248, 244, 234, 0.92), rgba(226, 232, 228, 0.84));
+  border: 1px solid rgba(180, 125, 30, 0.26);
+  box-shadow: 0 12px 26px -14px rgba(42, 51, 66, 0.26), inset 0 1px 0 rgba(255, 255, 255, 0.85);
+}
+html.dark .fg-shuimo-mini {
+  background: linear-gradient(125deg, rgba(16, 26, 38, 0.9), rgba(26, 42, 48, 0.82));
+  border-color: rgba(245, 210, 122, 0.26);
+  box-shadow: 0 14px 30px -14px rgba(0, 0, 0, 0.55), inset 0 1px 0 rgba(255, 245, 210, 0.14);
+}
+
+.fg-shuimo-seal {
+  position: absolute;
+  left: 14px;
+  bottom: 42px;
+  width: 24px;
+  height: 24px;
+  border-radius: 5px;
+  display: grid;
+  place-items: center;
+  background: rgba(200, 52, 43, 0.88);
+  color: #fff8ee;
+  font-family: "Noto Serif", Georgia, serif;
+  font-size: 13px;
+  font-weight: 700;
+  border: 1px solid rgba(255, 248, 238, 0.65);
+  box-shadow: 0 4px 10px -4px rgba(127, 29, 29, 0.6);
+  pointer-events: none;
+  z-index: 5;
+}
+
+.fg-shuimo-bubble {
+  max-width: 92%;
+  padding: 7px 14px;
+  border-radius: 16px;
+  background: rgba(255, 252, 244, 0.92);
+  color: #2c2623;
+  font-size: 11.5px;
+  font-weight: 700;
+  text-align: center;
+  line-height: 1.38;
+  border: 1px solid rgba(180, 125, 30, 0.34);
+  box-shadow: 0 8px 20px -10px rgba(42, 51, 66, 0.24), inset 0 1px 0 rgba(255, 255, 255, 0.9);
+}
+html.dark .fg-shuimo-bubble {
+  background: rgba(15, 23, 35, 0.72);
+  color: #fef6e4;
+  border-color: rgba(245, 210, 122, 0.34);
+  backdrop-filter: blur(10px);
+}
+
+@keyframes pet-ribbon {
+  0%, 100% { transform: translateY(0) scaleX(1); }
+  50%      { transform: translateY(-4px) scaleX(1.03); }
+}
+@keyframes pet-pearl {
+  0%, 100% { transform: translateY(0); }
+  50%      { transform: translateY(-7px); }
+}
+@keyframes pet-cloud-drift {
+  0%, 100% { transform: translateX(0); }
+  50%      { transform: translateX(12px); }
+}
+
+.fg-pet-ribbon { animation: pet-ribbon 3.6s ease-in-out infinite; }
+.fg-pet-pearl  { animation: pet-pearl 2.4s ease-in-out infinite; }
+.fg-pet-cloud  { animation: pet-cloud-drift 7s ease-in-out infinite; }
+.fg-pet-ear-droop { transform-origin: 140px 96px; transform: scaleY(0.92); }
+
+/* ==========================================================================
+   LTMsav v1.0.0.5 — Painterly Cửu Vĩ & Bạch Long 8-Stage Evolution Track
+   ========================================================================== */
+
+.fg-shuimo-hero-stage {
+  position: relative;
+  padding: 13px 13px 12px;
+  overflow: hidden;
+  background: linear-gradient(180deg, #1b1529 0%, #2a2438 100%);
+}
+
+.fg-shuimo-glass-bubble {
+  max-width: 92%;
+  padding: 7px 14px;
+  border-radius: 16px;
+  background: rgba(12, 16, 28, 0.56);
+  color: #fff8ea;
+  font-size: 11.5px;
+  font-weight: 700;
+  text-align: center;
+  line-height: 1.38;
+  border: 1px solid rgba(253, 230, 138, 0.36);
+  backdrop-filter: blur(10px);
+  -webkit-backdrop-filter: blur(10px);
+  box-shadow: 0 8px 20px -10px rgba(0, 0, 0, 0.5);
+}
+
+.fg-pet-portrait-ring {
+  border-radius: 999px;
+  overflow: hidden;
+}
+
+.fg-evo-strip {
+  display: flex;
+  gap: 7px;
+  overflow-x: auto;
+  padding: 2px 2px 4px;
+  scrollbar-width: none;
+}
+.fg-evo-strip::-webkit-scrollbar { display: none; }
+
+.fg-evo-node {
+  flex: 0 0 auto;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  padding: 4px 4px 5px;
+  border-radius: 16px;
+  background: rgba(0, 0, 0, 0.28);
+  border: 1px solid rgba(255, 255, 255, 0.14);
+  backdrop-filter: blur(6px);
+  min-width: 64px;
+  transition: transform 140ms var(--ease), background-color 160ms var(--ease), border-color 160ms var(--ease);
+}
+.fg-evo-node[data-active="true"] {
+  background: rgba(253, 230, 138, 0.22);
+  border-color: rgba(253, 230, 138, 0.78);
+}
+
+@keyframes fg-petal-fall {
+  0%   { transform: translateY(-10px) translateX(0) rotate(0deg); opacity: 0; }
+  20%  { opacity: 0.85; }
+  80%  { opacity: 0.65; }
+  100% { transform: translateY(250px) translateX(26px) rotate(220deg); opacity: 0; }
+}
+.fg-petal-drift {
+  position: absolute;
+  top: 0;
+  width: 8px;
+  height: 5px;
+  border-radius: 999px 0 999px 0;
+  pointer-events: none;
+  z-index: 4;
+  animation: fg-petal-fall 5.4s linear infinite;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .fg-petal-drift { animation: none; opacity: 0; }
+}

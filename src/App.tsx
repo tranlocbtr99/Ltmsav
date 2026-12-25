@@ -5,21 +5,36 @@ import { storage } from './services/storage';
 import {
   Account,
   AppSettings,
+  BankCaptureStatus,
+  BankDebugLogEntry,
   Budget,
   Category,
   DebtOrLoan,
   InvestmentHolding,
+  LocalReminderConfig,
+  PendingBankApproveOptions,
   PendingBankTx,
   RecurringRule,
+  SavingsGoal,
+  SavingsPetState,
   Transaction,
 } from './types';
+import { DEFAULT_SAVINGS_PET } from './services/petEngine';
 import {
+  clearBankDebugLog,
+  clearPendingSharedImage,
   exportNativeJsonBackup,
+  getBankCaptureStatus,
+  getBankDebugLog,
+  getPendingSharedImage,
   openBankNotificationSettings,
   pullPendingBankNotifications,
   syncBankCaptureConfig,
+  syncBankIncludeSms,
   syncSystemBarsTheme,
 } from './services/bankCaptureBridge';
+import { syncAllReminders } from './services/reminderManager';
+import { generateCashflowForecast } from './services/forecastEngine';
 import { useOnlineStatus } from './hooks/usePWA';
 import { TopBar, FloatingDock, ScreenId } from './ui/Shell';
 import { HomeScreen } from './screens/HomeScreen';
@@ -34,7 +49,17 @@ import { SecurityLockScreen } from './components/SecurityLockScreen';
 import { SplashScreen } from './components/SplashScreen';
 import { ConfirmationHost } from './components/Confirmation';
 import { AppUpdateBanner } from './components/AppUpdateBanner';
-import { checkAppUpdate, AppUpdateInfo } from './services/updateManager';
+import { OtaUpdateModal } from './components/OtaUpdateModal';
+import {
+  AppUpdateInfo,
+  IDLE_OTA_STATE,
+  OtaDownloadState,
+  checkAppUpdate,
+  getCachedOtaState,
+  startOtaDownload,
+  triggerOtaInstall,
+} from './services/updateManager';
+import { cancelNativeOtaDownload } from './services/bankCaptureBridge';
 import { runAutoSyncCycle } from './services/autoSync';
 import release from '../release.json';
 
@@ -42,6 +67,7 @@ export const App: React.FC = () => {
   const isOnline = useOnlineStatus();
   const [screen, setScreen] = useState<ScreenId>('home');
   const [ledgerTab, setLedgerTab] = useState<LedgerTab>('history');
+  const [planSub, setPlanSub] = useState<'budgets' | 'goals' | 'recurring' | 'forecast'>('budgets');
   const [ledgerAccountId, setLedgerAccountId] = useState<string>('all');
 
   const [accounts, setAccounts] = useState<Account[]>([]);
@@ -51,7 +77,12 @@ export const App: React.FC = () => {
   const [debts, setDebts] = useState<DebtOrLoan[]>([]);
   const [recurringRules, setRecurringRules] = useState<RecurringRule[]>([]);
   const [investments, setInvestments] = useState<InvestmentHolding[]>([]);
+  const [savingsGoals, setSavingsGoals] = useState<SavingsGoal[]>([]);
+  const [savingsPet, setSavingsPet] = useState<SavingsPetState>(DEFAULT_SAVINGS_PET);
   const [pendingBankTxs, setPendingBankTxs] = useState<PendingBankTx[]>([]);
+  const [bankStatus, setBankStatus] = useState<BankCaptureStatus | null>(null);
+  const [bankDebugLog, setBankDebugLog] = useState<BankDebugLogEntry[]>([]);
+  const [incomingReceipt, setIncomingReceipt] = useState<{ imageBase64: string; mimeType: string } | null>(null);
   const [settings, setSettings] = useState<AppSettings>(() => storage.getSettings());
   const [isDark, setIsDark] = useState(false);
 
@@ -65,6 +96,10 @@ export const App: React.FC = () => {
   const [editTx, setEditTx] = useState<Transaction | null>(null);
   const [toast, setToast] = useState<string | null>(null);
   const [updateInfo, setUpdateInfo] = useState<AppUpdateInfo | null>(null);
+  const [otaState, setOtaState] = useState<OtaDownloadState>(IDLE_OTA_STATE);
+  const [otaModalOpen, setOtaModalOpen] = useState(false);
+  const [whatsNewOnly, setWhatsNewOnly] = useState(false);
+  const otaCancelRef = React.useRef<(() => void) | null>(null);
 
   const showToast = (msg: string) => {
     setToast(msg);
@@ -79,61 +114,157 @@ export const App: React.FC = () => {
     setDebts(storage.getDebtsAndLoans());
     setRecurringRules(storage.getRecurringRules());
     setInvestments(storage.getInvestments());
+    setSavingsGoals(storage.getSavingsGoals());
+    setSavingsPet(storage.getSavingsPet());
     setPendingBankTxs(storage.getPendingBankTxs());
     setSettings(storage.getSettings());
   };
 
+  const handleStartOtaDownload = async (infoOverride?: AppUpdateInfo) => {
+    const target = infoOverride || updateInfo;
+    if (!target) return;
+    if (otaState.status === 'downloading') return;
+    otaCancelRef.current?.();
+    const cancelFn = await startOtaDownload(target, (next) => {
+      setOtaState(next);
+      if (next.status === 'ready') {
+        showToast(`Đã tải xong LTMsav v${next.version}!`);
+      } else if (next.status === 'error') {
+        showToast(next.error || 'Tải cập nhật thất bại.');
+      }
+    });
+    otaCancelRef.current = cancelFn;
+  };
+
+  const handleCancelOtaDownload = async () => {
+    otaCancelRef.current?.();
+    otaCancelRef.current = null;
+    await cancelNativeOtaDownload();
+    setOtaState(IDLE_OTA_STATE);
+    showToast('Đã hủy tải bản cập nhật.');
+  };
+
+  const handleInstallOtaNow = async () => {
+    const res = await triggerOtaInstall(updateInfo?.downloadUrl);
+    if (res.message) showToast(res.message);
+  };
+
+  const handleFeedPet = (amount: number, goalId?: string) => {
+    try {
+      const { pet } = storage.feedSavingsPet(amount, goalId);
+      setSavingsPet(pet);
+      setSavingsGoals(storage.getSavingsGoals());
+      showToast(`${pet.name} đã ăn +${new Intl.NumberFormat('vi-VN').format(amount)}₫ tiết kiệm!`);
+    } catch (err: any) {
+      showToast(err?.message || 'Không thể cho linh thú ăn.');
+    }
+  };
+
+  const handleTapPet = () => {
+    const next = storage.saveSavingsPet({
+      ...savingsPet,
+      petTaps: (savingsPet.petTaps || 0) + 1,
+    });
+    setSavingsPet(next);
+  };
+
+  const handleSavePetConfig = async (nextPet: SavingsPetState) => {
+    const saved = storage.saveSavingsPet(nextPet);
+    setSavingsPet(saved);
+    await syncAllReminders(settings.reminders || { dailyEnabled: false, dailyTime: '21:00', creditDueEnabled: true, installmentDueEnabled: true }, accounts, debts, saved);
+  };
+
+  const refreshBankDiagnostics = async () => {
+    const [st, log] = await Promise.all([getBankCaptureStatus(), getBankDebugLog()]);
+    setBankStatus(st);
+    setBankDebugLog(log);
+  };
+
   useEffect(() => {
     reload();
+    void getCachedOtaState(release.versionName).then(cached => {
+      if (cached) setOtaState(cached);
+    });
     checkAppUpdate(release.versionName).then(info => {
       if (info?.isUpdateAvailable) setUpdateInfo(info);
     });
   }, []);
 
-  // Sync CSS dark class, meta theme-color, AND native Android status/nav bar icon colors
+  // Sync CSS dark class, visualTheme attribute, meta theme-color, AND native Android status/nav bar icon colors
   useEffect(() => {
     const media = window.matchMedia('(prefers-color-scheme: dark)');
     const apply = () => {
       const dark = settings.theme === 'dark' || (settings.theme === 'system' && media.matches);
+      const vtheme =
+        settings.visualTheme && settings.visualTheme !== 'auto'
+          ? settings.visualTheme
+          : dark
+            ? 'obsidian-gold'
+            : 'glacier';
       setIsDark(dark);
       document.documentElement.classList.toggle('dark', dark);
-      document.querySelector('meta[name="theme-color"]')?.setAttribute('content', dark ? '#07090f' : '#eef2f9');
+      document.documentElement.setAttribute('data-vtheme', vtheme);
+      const themeColor = dark
+        ? vtheme === 'obsidian-gold'
+          ? '#07080d'
+          : '#060a14'
+        : vtheme === 'emerald-prestige'
+          ? '#e8f4ef'
+          : vtheme === 'aurora-violet'
+            ? '#efeafd'
+            : '#e9f0fb';
+      document.querySelector('meta[name="theme-color"]')?.setAttribute('content', themeColor);
       void syncSystemBarsTheme(dark);
     };
     apply();
     media.addEventListener('change', apply);
     return () => media.removeEventListener('change', apply);
-  }, [settings.theme]);
+  }, [settings.theme, settings.visualTheme]);
 
-  // Auto-pull pending bank notifications on mount and when returning to foreground
+  // Always sync BankCapture config & check pending notifications / shared receipt on mount & foreground
   useEffect(() => {
-    if (!settings.bankCaptureEnabled) return;
     let cancelled = false;
     let inFlight = false;
 
-    const autoPull = async () => {
+    const syncAndPull = async () => {
       if (inFlight || cancelled) return;
       inFlight = true;
       try {
-        const added = await pullPendingBankNotifications(
-          storage.getAccounts(),
-          storage.getCategories(),
-          storage.getTransactions()
-        );
-        if (!cancelled && added.length > 0) {
-          setPendingBankTxs(storage.getPendingBankTxs());
-          showToast(`Phát hiện ${added.length} biến động mới`);
+        const curSettings = storage.getSettings();
+        const includeSms = curSettings.bankIncludeSms !== false;
+        await syncBankCaptureConfig(!!curSettings.bankCaptureEnabled, curSettings.bankPackageWhitelist, includeSms);
+        const st = await getBankCaptureStatus();
+        if (!cancelled) setBankStatus(st);
+
+        if (curSettings.bankCaptureEnabled) {
+          const added = await pullPendingBankNotifications(
+            storage.getAccounts(),
+            storage.getCategories(),
+            storage.getTransactions()
+          );
+          if (!cancelled && added.length > 0) {
+            setPendingBankTxs(storage.getPendingBankTxs());
+            showToast(`Phát hiện ${added.length} biến động mới`);
+          }
+        }
+
+        const shared = await getPendingSharedImage();
+        if (!cancelled && shared?.imageBase64) {
+          await clearPendingSharedImage();
+          setIncomingReceipt({ imageBase64: shared.imageBase64, mimeType: shared.mimeType || 'image/jpeg' });
+          setScreen('ai');
+          showToast('Đã nhận ảnh biên lai để quét bằng AI');
         }
       } finally {
         inFlight = false;
       }
     };
 
-    void autoPull();
+    void syncAndPull();
 
     const handleVisibilityChange = () => {
       if (document.visibilityState === 'visible') {
-        void autoPull();
+        void syncAndPull();
       }
     };
     document.addEventListener('visibilitychange', handleVisibilityChange);
@@ -141,7 +272,7 @@ export const App: React.FC = () => {
       cancelled = true;
       document.removeEventListener('visibilitychange', handleVisibilityChange);
     };
-  }, [settings.bankCaptureEnabled]);
+  }, [settings.bankCaptureEnabled, settings.bankIncludeSms]);
 
   // Automatic non-destructive 2-way cloud sync across multiple devices (debounced 2.5s + on foreground).
   useEffect(() => {
@@ -153,7 +284,7 @@ export const App: React.FC = () => {
       const res = await runAutoSyncCycle({
         baseUrl: settings.cloudApiBaseUrl,
         token: cloudToken,
-        schemaVersion: 8,
+        schemaVersion: 9,
         appVersion: release.versionName,
         e2eEnabled: settings.cloudBackupE2eEnabled,
         exportLocalJson: () => storage.exportBackup(),
@@ -235,16 +366,17 @@ export const App: React.FC = () => {
     return res;
   };
 
-  const handleApprovePending = (item: PendingBankTx) => {
-    const accountId = item.matchedAccountId || accounts[0]?.id;
-    const categoryId = item.suggestedCategoryId || categories.find(c => c.type === item.type)?.id || categories[0]?.id;
+  const handleApprovePending = (item: PendingBankTx, opts?: PendingBankApproveOptions) => {
+    const accountId = opts?.accountId || item.matchedAccountId || accounts[0]?.id;
+    const effType = opts?.type || item.type;
+    const categoryId = opts?.categoryId || item.suggestedCategoryId || categories.find(c => c.type === effType)?.id || categories[0]?.id;
     if (!accountId || !categoryId) {
       showToast('Hãy tạo ít nhất 1 ví trước khi duyệt.');
       return;
     }
     try {
       storage.addTransaction({
-        type: item.type,
+        type: effType,
         amount: item.amount,
         accountId,
         categoryId,
@@ -252,11 +384,32 @@ export const App: React.FC = () => {
         description: item.description,
         note: `Tự động từ ${item.bankLabel}`,
       });
+      if (opts?.syncBalance && typeof item.balanceAfter === 'number' && item.balanceAfter > 0) {
+        storage.adjustAccountBalance(accountId, item.balanceAfter, `Khớp số dư từ thông báo ${item.bankLabel}`);
+      }
       storage.updatePendingBankTxStatus(item.id, 'approved');
       reload();
-      showToast(`Đã duyệt: ${item.description}`);
+      showToast(
+        opts?.syncBalance && item.balanceAfter
+          ? `Đã duyệt & khớp số dư ${item.balanceAfter.toLocaleString('vi-VN')}₫`
+          : `Đã duyệt: ${item.description}`
+      );
     } catch (err: any) {
       showToast(err?.message || 'Không thể duyệt giao dịch này.');
+    }
+  };
+
+  const handleSaveReminders = async (config: LocalReminderConfig) => {
+    const next: AppSettings = { ...settings, reminders: config };
+    storage.saveSettings(next);
+    setSettings(next);
+    const res = await syncAllReminders(config, accounts, debts, savingsPet);
+    if (!res.permissionGranted && (config.dailyEnabled || config.creditDueEnabled || config.installmentDueEnabled)) {
+      showToast('Chưa cấp quyền thông báo để hiển thị nhắc nhở.');
+    } else if (Capacitor.isNativePlatform()) {
+      showToast(`Đã đồng bộ ${res.scheduledCount} nhắc nhở cục bộ.`);
+    } else {
+      showToast('Đã lưu cài đặt nhắc nhở (kích hoạt lịch nền trên Android APK).');
     }
   };
 
@@ -275,6 +428,10 @@ export const App: React.FC = () => {
   }
 
   const pendingCount = pendingBankTxs.filter(i => i.status === 'pending').length;
+  const liquidBalanceForForecast = accounts
+    .filter(a => !a.deletedAt && a.type !== 'savings' && a.balance > 0)
+    .reduce((s, a) => s + a.balance, 0);
+  const homeForecast = generateCashflowForecast(liquidBalanceForForecast, settings.userProfile || {}, recurringRules, debts, 30);
 
   return (
     <div className="lg-app">
@@ -289,7 +446,12 @@ export const App: React.FC = () => {
       />
 
       <main className="lg-main">
-        <AppUpdateBanner updateInfo={updateInfo} />
+        <AppUpdateBanner
+          updateInfo={updateInfo}
+          otaState={otaState}
+          onOpenOtaModal={() => { setWhatsNewOnly(false); setOtaModalOpen(true); }}
+          onInstallNow={() => { void handleInstallOtaNow(); }}
+        />
 
         {screen === 'home' && (
           <HomeScreen
@@ -297,13 +459,20 @@ export const App: React.FC = () => {
             categories={categories}
             transactions={transactions}
             investments={investments}
+            savingsGoals={savingsGoals}
+            savingsPet={savingsPet}
             pendingBankCount={pendingCount}
+            forecastMinBalance={homeForecast.minBalance}
+            forecastAlertCount={homeForecast.alerts.length}
+            forecastSeries={homeForecast.dailyForecasts.map(d => d.projectedBalance)}
             assetsHidden={assetsHidden}
             onToggleHidden={toggleHidden}
             onOpenAdd={() => setIsAddOpen(true)}
             onSelectTx={setEditTx}
             onNavigate={setScreen}
             onOpenPending={() => { setLedgerTab('pending'); setScreen('ledger'); }}
+            onOpenPet={() => { setPlanSub('goals'); setScreen('plan'); }}
+            onQuickFeedPet={(amt) => handleFeedPet(amt)}
           />
         )}
 
@@ -318,22 +487,52 @@ export const App: React.FC = () => {
             categories={categories}
             pendingBankTxs={pendingBankTxs}
             captureEnabled={!!settings.bankCaptureEnabled}
+            includeSms={settings.bankIncludeSms !== false}
+            bankStatus={bankStatus}
+            bankDebugLog={bankDebugLog}
             onToggleCapture={async () => {
               const next = { ...settings, bankCaptureEnabled: !settings.bankCaptureEnabled };
               storage.saveSettings(next);
               setSettings(next);
-              await syncBankCaptureConfig(!!next.bankCaptureEnabled, next.bankPackageWhitelist);
+              await syncBankCaptureConfig(!!next.bankCaptureEnabled, next.bankPackageWhitelist, next.bankIncludeSms !== false);
+              await refreshBankDiagnostics();
               showToast(next.bankCaptureEnabled ? 'Đã bật tự động bắt' : 'Đã tắt tự động bắt');
+            }}
+            onToggleIncludeSms={async () => {
+              const nextSms = !(settings.bankIncludeSms !== false);
+              const next = { ...settings, bankIncludeSms: nextSms };
+              storage.saveSettings(next);
+              setSettings(next);
+              await syncBankIncludeSms(nextSms);
+              await refreshBankDiagnostics();
+              showToast(nextSms ? 'Đã bật bắt thông báo SMS ngân hàng' : 'Chỉ bắt thông báo từ app ngân hàng');
             }}
             onOpenNotifSettings={() => { void openBankNotificationSettings().catch(() => showToast('Chỉ hỗ trợ trên Android.')); }}
             onSyncBank={async () => {
               const added = await pullPendingBankNotifications(accounts, categories, transactions);
+              await refreshBankDiagnostics();
               reload();
               showToast(added.length > 0 ? `Phát hiện ${added.length} biến động mới` : 'Không có thông báo mới');
+            }}
+            onRefreshDebug={() => { void refreshBankDiagnostics(); }}
+            onClearDebug={async () => {
+              await clearBankDebugLog();
+              setBankDebugLog([]);
+              showToast('Đã xóa nhật ký thô cục bộ.');
             }}
             onApprovePending={handleApprovePending}
             onIgnorePending={(id) => { storage.updatePendingBankTxStatus(id, 'ignored'); reload(); }}
             onClearResolved={() => { storage.clearResolvedPendingBankTxs(); reload(); }}
+            onRestoreTx={(id) => {
+              try {
+                storage.restoreTransaction(id);
+                reload();
+                showToast('Đã khôi phục giao dịch');
+              } catch (err: any) {
+                showToast(err?.message || 'Không thể khôi phục giao dịch.');
+              }
+            }}
+            onPermanentDeleteTx={(id) => { storage.permanentlyDeleteTransaction(id); reload(); showToast('Đã xóa vĩnh viễn'); }}
             onSelectTx={setEditTx}
             onOpenAdd={() => setIsAddOpen(true)}
           />
@@ -348,7 +547,10 @@ export const App: React.FC = () => {
             budgets={budgets}
             investments={investments}
             recurringRules={recurringRules}
+            savingsGoals={savingsGoals}
             settings={settings}
+            incomingReceipt={incomingReceipt}
+            onConsumeIncomingReceipt={() => setIncomingReceipt(null)}
             onAddTransaction={handleAddTx}
             onToast={showToast}
           />
@@ -386,16 +588,27 @@ export const App: React.FC = () => {
 
         {screen === 'plan' && (
           <PlanScreen
+            activeSub={planSub}
+            onSubChange={setPlanSub}
             accounts={accounts}
             categories={categories}
             transactions={transactions}
             budgets={budgets}
             debts={debts}
             recurringRules={recurringRules}
+            savingsGoals={savingsGoals}
+            savingsPet={savingsPet}
             settings={settings}
             onSetBudget={(catId, limit) => { storage.setBudget(catId, limit); reload(); showToast('Đã cập nhật ngân sách'); }}
             onDeleteBudget={(id) => { storage.deleteBudget(id); reload(); showToast('Đã xóa ngân sách'); }}
             onSaveRecurring={(rules) => { storage.saveRecurringRules(rules); setRecurringRules(rules); }}
+            onUpsertGoal={(g) => { storage.upsertSavingsGoal(g); reload(); showToast(`Đã lưu hũ: ${g.name}`); }}
+            onDepositGoal={(id, amt) => { storage.depositSavingsGoal(id, amt); reload(); showToast('Đã góp vào hũ tiết kiệm'); }}
+            onDeleteGoal={(id) => { storage.deleteSavingsGoal(id); reload(); showToast('Đã xóa hũ tiết kiệm'); }}
+            onFeedPet={handleFeedPet}
+            onTapPet={handleTapPet}
+            onSavePetConfig={(p) => { void handleSavePetConfig(p); }}
+            onSaveReminders={(cfg) => { void handleSaveReminders(cfg); }}
             onAddTransaction={handleAddTx}
             onToast={showToast}
           />
@@ -408,6 +621,16 @@ export const App: React.FC = () => {
             accounts={accounts}
             transactions={transactions}
             isDark={isDark}
+            otaState={otaState}
+            onOpenOtaModal={(info) => {
+              if (info) setUpdateInfo(info);
+              setWhatsNewOnly(false);
+              setOtaModalOpen(true);
+            }}
+            onOpenWhatsNew={() => {
+              setWhatsNewOnly(true);
+              setOtaModalOpen(true);
+            }}
             onUpdateSettings={(s) => { storage.saveSettings(s); setSettings(s); }}
             onToggleTheme={toggleTheme}
             onExportBackup={handleExportBackup}
@@ -440,7 +663,7 @@ export const App: React.FC = () => {
         isOpen={!!editTx}
         onClose={() => setEditTx(null)}
         onSave={(id, u) => { storage.editTransaction(id, u); reload(); showToast('Đã lưu thay đổi'); }}
-        onDelete={(id) => { storage.deleteTransaction(id); reload(); showToast('Đã xóa giao dịch'); }}
+        onDelete={(id) => { storage.softDeleteTransaction(id); reload(); showToast('Đã chuyển vào thùng rác (có thể hoàn tác)'); }}
       />
 
       {toast && (
@@ -451,6 +674,22 @@ export const App: React.FC = () => {
           </div>
         </div>
       )}
+
+      <OtaUpdateModal
+        open={otaModalOpen}
+        whatsNewOnly={whatsNewOnly}
+        currentVersion={release.versionName}
+        updateInfo={updateInfo}
+        otaState={otaState}
+        onClose={() => setOtaModalOpen(false)}
+        onStartDownload={() => { void handleStartOtaDownload(); }}
+        onCancelDownload={() => { void handleCancelOtaDownload(); }}
+        onInstallNow={() => { void handleInstallOtaNow(); }}
+        onInstallLater={() => {
+          setOtaModalOpen(false);
+          showToast('Đã lưu bản cập nhật — bạn có thể cài đặt bất cứ lúc nào!');
+        }}
+      />
 
       <ConfirmationHost />
     </div>
