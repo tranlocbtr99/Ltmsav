@@ -37,7 +37,7 @@ GLB_CHUNK_JSON = 0x4E4F534A  # 'JSON'
 GLB_CHUNK_BIN = 0x004E4942  # 'BIN\0'
 
 MIN_GLB_BYTES = 50_000
-MAX_GLB_BYTES = 2_200_000
+MAX_GLB_BYTES = 1_800_000
 
 RMBG_SPACE = "not-lain/background-removal"
 TRELLIS2_URL = "https://microsoft-trellis-2.hf.space"
@@ -89,6 +89,20 @@ def validate_glb(path: Path) -> tuple[bool, str]:
         return False, "invalid BIN chunk header"
     if bin_off + 8 + bin_len != size:
         return False, "BIN chunk length mismatch"
+
+    # Reject flat/collapsed thin-shell meshes (Z-depth < 0.52 relative to X/Y span)
+    try:
+        prim0 = gltf["meshes"][0]["primitives"][0]
+        pos_acc = gltf["accessors"][prim0["attributes"]["POSITION"]]
+        pmin, pmax = pos_acc.get("min"), pos_acc.get("max")
+        if pmin and pmax and len(pmin) == 3 and len(pmax) == 3:
+            dx = abs(pmax[0] - pmin[0])
+            dy = abs(pmax[1] - pmin[1])
+            dz = abs(pmax[2] - pmin[2])
+            if max(dx, dy) > 0 and dz < 0.52 * max(dx, dy) / 1.9:
+                return False, f"mesh too thin/flat (box={dx:.2f},{dy:.2f},{dz:.2f})"
+    except Exception:
+        pass
 
     return True, f"{size} bytes, {len(gltf['meshes'])} mesh(es), {len(gltf.get('images', []))} image(s)"
 
@@ -229,6 +243,14 @@ def upscale_and_pad_cutout(src_jpg: Path, work_dir: Path, stage: str) -> Path:
         ox = (512 - cropped.width) // 2
         oy = (512 - cropped.height) // 2
         canvas.paste(cropped, (ox, oy), cropped)
+        # Alpha coverage & solidity diagnostic warning
+        cov_alpha = canvas.split()[-1]
+        cov_bytes = list(cov_alpha.getdata())
+        opaque_ratio = sum(1 for a in cov_bytes if a > 24) / max(1, len(cov_bytes))
+        if opaque_ratio < 0.18 or opaque_ratio > 0.88:
+            log(f"  [warn] cutout alpha coverage for {stage} is {opaque_ratio*100:.1f}% (expected 18-88%)")
+        else:
+            log(f"  [cutout] {stage} alpha coverage={opaque_ratio*100:.1f}% bbox={bbox}")
         canvas.save(cutout_out, format="PNG")
     return cutout_out
 
@@ -302,8 +324,8 @@ def download_file_data(hc: httpx.Client, base_url: str, obj: Any, dst: Path) -> 
     return dst
 
 
-def try_trellis2(cutout_png: Path, out_glb: Path, stage: str) -> None:
-    log(f"  [TRELLIS.2] attempting {stage}...")
+def try_trellis2(cutout_png: Path, out_glb: Path, stage: str, seed: int = 42) -> None:
+    log(f"  [TRELLIS.2] attempting {stage} (seed={seed})...")
     with httpx.Client(timeout=300.0, follow_redirects=True) as hc:
         fn_start = fetch_dep_index(hc, TRELLIS2_URL, "start_session", 2)
         fn_gen = fetch_dep_index(hc, TRELLIS2_URL, "generate_glb", 6)
@@ -321,23 +343,23 @@ def try_trellis2(cutout_png: Path, out_glb: Path, stage: str) -> None:
             log(f"  [TRELLIS.2] start_session skipped: {exc}")
 
         data = [
-            fo,     # image
-            42,     # seed
-            "512",  # resolution
-            7.5,    # ss_guidance_strength
-            0.7,    # ss_guidance_rescale
-            12,     # ss_sampling_steps
-            5.0,    # ss_rescale_t
-            7.5,    # shape_slat_guidance_strength
-            0.5,    # shape_slat_guidance_rescale
-            12,     # shape_slat_sampling_steps
-            3.0,    # shape_slat_rescale_t
-            1.0,    # tex_slat_guidance_strength
-            0.0,    # tex_slat_guidance_rescale
-            12,     # tex_slat_sampling_steps
-            3.0,    # tex_slat_rescale_t
-            25000,  # decimation_target
-            1024,   # texture_size
+            fo,      # image
+            seed,    # seed
+            "512",   # resolution
+            7.5,     # ss_guidance_strength
+            0.7,     # ss_guidance_rescale
+            12,      # ss_sampling_steps
+            5.0,     # ss_rescale_t
+            7.5,     # shape_slat_guidance_strength
+            0.5,     # shape_slat_guidance_rescale
+            12,      # shape_slat_sampling_steps
+            3.0,     # shape_slat_rescale_t
+            1.0,     # tex_slat_guidance_strength
+            0.0,     # tex_slat_guidance_rescale
+            12,      # tex_slat_sampling_steps
+            3.0,     # tex_slat_rescale_t
+            100000,  # decimation_target (TRELLIS.2 min >= 100000!)
+            512,     # texture_size (compact PBR atlas)
         ]
         res = gradio_queue_call(hc, TRELLIS2_URL, fn_gen, data, sh, timeout_s=240.0)
         glb_obj = next(
@@ -349,8 +371,8 @@ def try_trellis2(cutout_png: Path, out_glb: Path, stage: str) -> None:
         download_file_data(hc, TRELLIS2_URL, glb_obj, out_glb)
 
 
-def try_instantmesh(cutout_png: Path, out_glb: Path, stage: str) -> None:
-    log(f"  [InstantMesh] attempting {stage}...")
+def try_instantmesh(cutout_png: Path, out_glb: Path, stage: str, seed: int = 42) -> None:
+    log(f"  [InstantMesh] attempting {stage} (seed={seed})...")
     with httpx.Client(timeout=300.0, follow_redirects=True) as hc:
         fn_pre = fetch_dep_index(hc, INSTANTMESH_URL, "preprocess", 2)
         fn_mvs = fetch_dep_index(hc, INSTANTMESH_URL, "generate_mvs", 3)
@@ -366,7 +388,7 @@ def try_instantmesh(cutout_png: Path, out_glb: Path, stage: str) -> None:
         r1 = gradio_queue_call(hc, INSTANTMESH_URL, fn_pre, [fo, False], sh, timeout_s=90.0)
         if not r1:
             raise RuntimeError("InstantMesh preprocess returned empty output")
-        r2 = gradio_queue_call(hc, INSTANTMESH_URL, fn_mvs, [r1[0], 50, 42], sh, timeout_s=180.0)
+        r2 = gradio_queue_call(hc, INSTANTMESH_URL, fn_mvs, [r1[0], 75, seed], sh, timeout_s=180.0)
         if not r2:
             raise RuntimeError("InstantMesh generate_mvs returned empty output")
         # Pass mv_state (index 0) explicitly to make3d!
@@ -380,11 +402,16 @@ def try_instantmesh(cutout_png: Path, out_glb: Path, stage: str) -> None:
         download_file_data(hc, INSTANTMESH_URL, glb_obj, out_glb)
 
 
-def generate_stage(stage: str, in_dir: Path, out_dir: Path, space_mode: str, work_dir: Path) -> str:
+def generate_stage(stage: str, in_dir: Path, out_dir: Path, space_mode: str, work_dir: Path, force: bool = False) -> str:
     src_jpg = in_dir / f"{stage}.jpg"
     if not src_jpg.exists():
         raise FileNotFoundError(f"Missing source artwork: {src_jpg}")
     out_glb = out_dir / f"{stage}.glb"
+    if out_glb.exists() and not force:
+        ok, info = validate_glb(out_glb)
+        if ok:
+            log(f"[SKIP] {stage}.glb already valid ({info}); pass --force to regenerate")
+            return "existing"
 
     cutout_png = upscale_and_pad_cutout(src_jpg, work_dir, stage)
     providers: list[tuple[str, Any]]
@@ -399,28 +426,29 @@ def generate_stage(stage: str, in_dir: Path, out_dir: Path, space_mode: str, wor
         ]
 
     errors: list[str] = []
+    seeds = [7, 123, 2026]
     for label, fn in providers:
-        for attempt in range(1, 3):
+        for attempt, seed in enumerate(seeds, start=1):
             tmp_glb = work_dir / f"{stage}-{attempt}.glb"
             try:
-                fn(cutout_png, tmp_glb, stage)
+                fn(cutout_png, tmp_glb, stage, seed=seed)
                 optimize_glb_if_needed(tmp_glb, MAX_GLB_BYTES)
                 ok, info = validate_glb(tmp_glb)
                 if not ok:
                     raise RuntimeError(f"Invalid GLB from {label}: {info}")
                 shutil.move(str(tmp_glb), str(out_glb))
                 size = out_glb.stat().st_size
-                log(f"[OK] {stage}.glb {size} bytes via {label} ({info})")
+                log(f"[OK] {stage}.glb {size} bytes via {label} (seed={seed}, {info})")
                 return label
             except Exception as exc:
                 err_str = str(exc)
-                errors.append(f"{label}#{attempt}: {err_str}")
-                log(f"  [warn] {label} attempt {attempt}/2 failed for {stage}: {err_str}")
+                errors.append(f"{label}#{attempt}(seed={seed}): {err_str}")
+                log(f"  [warn] {label} attempt {attempt}/{len(seeds)} failed for {stage}: {err_str}")
                 if tmp_glb.exists():
                     tmp_glb.unlink(missing_ok=True)
                 if "ZeroGPU quota" in err_str or "exceeded your ZeroGPU" in err_str:
                     break
-                time.sleep(5 * attempt)
+                time.sleep(4 * attempt)
 
     raise RuntimeError(f"All providers failed for {stage}: " + " | ".join(errors))
 
@@ -431,6 +459,7 @@ def main() -> int:
     parser.add_argument("--in-dir", default="public/art/pet")
     parser.add_argument("--out-dir", default="public/models/pet")
     parser.add_argument("--space", choices=["auto", "trellis2", "instantmesh"], default="auto")
+    parser.add_argument("--force", action="store_true", help="Overwrite existing valid .glb files")
     args = parser.parse_args()
 
     stages = [s.strip() for s in args.stages.split(",") if s.strip()]
@@ -443,7 +472,7 @@ def main() -> int:
         work_dir = Path(tmp)
         for stage in stages:
             try:
-                generate_stage(stage, in_dir, out_dir, args.space, work_dir)
+                generate_stage(stage, in_dir, out_dir, args.space, work_dir, force=args.force)
             except Exception as exc:
                 log(f"[FAIL] {stage}: {exc}")
                 failed.append(stage)
