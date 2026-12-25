@@ -7,6 +7,17 @@ export interface ChangelogEntry {
 
 export const APP_CHANGELOG: ChangelogEntry[] = [
   {
+    version: '1.0.0.5',
+    date: '2026-12-25',
+    title: 'Linh Thú Tranh Vẽ Thủy Mặc Thật · Cửu Vĩ & Bạch Long 8 Cấp Tiến Hóa',
+    highlights: [
+      'Thay thế hoàn toàn hình vector bằng 18 bức tranh vẽ Thủy Mặc Trung Hoa sắc nét: Cửu Vĩ (hồng anh đào) và Bạch Long (rồng trắng lam ngọc) hoàn toàn khác biệt.',
+      'Mở rộng hệ thống lên 8 giai đoạn tiến hóa riêng biệt (Lv.1 → Lv.8), mỗi cấp một hình dáng thực thụ từ Ấu Thú đến Cửu Vĩ Thần / Thái Hư Long.',
+      'Thanh tiến hóa 8 cấp tương tác cho phép chạm xem trước từng hình dáng Lv.1 → Lv.8 ngay trên sảnh nuôi.',
+      'Sảnh nền toàn cảnh trăng tròn, thác nước, lầu các & hoa anh đào riêng cho từng loài kèm biểu cảm động khi đói, no, ngủ, vui.',
+    ],
+  },
+  {
     version: '1.0.0.4',
     date: '2026-12-25',
     title: 'Linh Thú Thủy Mặc 3D Trung Hoa (Guofeng Edition)',

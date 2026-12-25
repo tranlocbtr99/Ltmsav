@@ -1,6 +1,6 @@
-import { Account, SavingsGoal, SavingsPetState } from '../types';
+import { Account, SavingsGoal, SavingsPetSpecies, SavingsPetState } from '../types';
 
-export type PetStageId = 'egg' | 'baby' | 'teen' | 'adult' | 'legend';
+export type PetStageId = 'lv1' | 'lv2' | 'lv3' | 'lv4' | 'lv5' | 'lv6' | 'lv7' | 'lv8';
 export type PetMood = 'ecstatic' | 'happy' | 'hungry' | 'starving' | 'sleeping';
 
 export interface PetStageDef {
@@ -9,18 +9,62 @@ export interface PetStageDef {
   title: string;
   minSavingsVnd: number;
   tagline: string;
+  imageSrc: string;
+  heroBackdropSrc: string;
 }
 
-export const PET_STAGES: PetStageDef[] = [
-  { id: 'egg', level: 1, title: 'Linh Noãn Thủy Mặc', minSavingsVnd: 0, tagline: 'Ủ ấm linh khí tiết kiệm để phá kén' },
-  { id: 'baby', level: 2, title: 'Tiểu Linh Thú', minSavingsVnd: 500_000, tagline: 'Bé linh thú ngọc bích lớn lên từng ngày' },
-  { id: 'teen', level: 3, title: 'Linh Thú Thanh Vân', minSavingsVnd: 2_000_000, tagline: 'Đeo ngọc bội chu sa, vân khí lượn quanh' },
-  { id: 'adult', level: 4, title: 'Kim Linh Ngọc Thú', minSavingsVnd: 10_000_000, tagline: 'Đội kim quan phỉ thúy, dải lụa tiên bay' },
-  { id: 'legend', level: 5, title: 'Thần Thú Thái Hòa', minSavingsVnd: 50_000_000, tagline: 'Cửu vĩ / Cánh ngọc thủy mặc, chiêu tài thịnh vượng' },
+const STAGE_THRESHOLDS: { id: PetStageId; level: number; minSavingsVnd: number }[] = [
+  { id: 'lv1', level: 1, minSavingsVnd: 0 },
+  { id: 'lv2', level: 2, minSavingsVnd: 300_000 },
+  { id: 'lv3', level: 3, minSavingsVnd: 1_000_000 },
+  { id: 'lv4', level: 4, minSavingsVnd: 3_000_000 },
+  { id: 'lv5', level: 5, minSavingsVnd: 7_000_000 },
+  { id: 'lv6', level: 6, minSavingsVnd: 15_000_000 },
+  { id: 'lv7', level: 7, minSavingsVnd: 35_000_000 },
+  { id: 'lv8', level: 8, minSavingsVnd: 80_000_000 },
 ];
 
+const FOX_META: { title: string; tagline: string }[] = [
+  { title: 'Ấu Thú', tagline: 'Hồ ly bé xinh mới chào đời' },
+  { title: 'Thú Non', tagline: 'Bắt đầu hấp thụ linh khí tiết kiệm' },
+  { title: 'Hồ Ly Con', tagline: 'Đuôi hồng anh đào bắt đầu nở rộ' },
+  { title: 'Hồ Ly Linh', tagline: 'Linh khí tỏa sáng, ba đuôi tung bay' },
+  { title: 'Cửu Vĩ Tinh', tagline: 'Đeo vòng ngọc chu sa, bộ lông óng ánh' },
+  { title: 'Cửu Vĩ Nguyệt', tagline: 'Đón ánh trăng rằm, bảy đuôi phiêu dật' },
+  { title: 'Cửu Vĩ Tiên', tagline: 'Chạm ngưỡng tiên giới, hồng hoa rực rỡ' },
+  { title: 'Cửu Vĩ Thần', tagline: 'Cửu Vĩ hoàng kim thần thánh tối cao' },
+];
+
+const DRAGON_META: { title: string; tagline: string }[] = [
+  { title: 'Ấu Thú', tagline: 'Bé rồng nhỏ dễ thương mới nở' },
+  { title: 'Thú Non', tagline: 'Vảy ngọc lam dần ánh sáng xanh' },
+  { title: 'Tiểu Long', tagline: 'Sừng non mọc lên, râu rồng uốn lượn' },
+  { title: 'Thanh Long', tagline: 'Thần khí thanh lam cuộn quanh mây' },
+  { title: 'Huyền Long', tagline: 'Triệu hồi Long Châu lam ngọc phát sáng' },
+  { title: 'Thiên Long', tagline: 'Vượt mây cưỡi gió, uy phong rạng ngời' },
+  { title: 'Hoàng Long', tagline: 'Chuyển sắc hoàng kim, tụ hội tài lộc' },
+  { title: 'Thái Hư Long', tagline: 'Thần long tối thượng trấn giữ thịnh vượng' },
+];
+
+export function getPetStagesForSpecies(species: SavingsPetSpecies): PetStageDef[] {
+  const isDragon = species === 'cloud-dragon';
+  const prefix = isDragon ? 'dragon' : 'fox';
+  const metaList = isDragon ? DRAGON_META : FOX_META;
+  const heroBackdropSrc = `/art/pet/${prefix}-hero.jpg`;
+
+  return STAGE_THRESHOLDS.map((t, idx) => ({
+    ...t,
+    title: metaList[idx].title,
+    tagline: metaList[idx].tagline,
+    imageSrc: `/art/pet/${prefix}-lv${t.level}.jpg`,
+    heroBackdropSrc,
+  }));
+}
+
+export const PET_STAGES: PetStageDef[] = getPetStagesForSpecies('mochi-fox');
+
 export const DEFAULT_SAVINGS_PET: SavingsPetState = {
-  name: 'Mochi',
+  name: 'Cửu Vĩ',
   species: 'mochi-fox',
   dailyMinFeedVnd: 20_000,
   reminderEnabled: true,
@@ -57,6 +101,7 @@ export function computeTotalSavingsForPet(
 }
 
 export interface PetComputedStatus {
+  stages: PetStageDef[];
   stage: PetStageDef;
   stageIndex: number;
   nextStage: PetStageDef | null;
@@ -80,16 +125,17 @@ export function computePetStatus(
   totalSavingsVnd: number,
   now: Date = new Date()
 ): PetComputedStatus {
+  const stages = getPetStagesForSpecies(pet.species);
   const safeTotal = Math.max(0, Math.round(totalSavingsVnd || 0));
   let stageIndex = 0;
-  for (let i = PET_STAGES.length - 1; i >= 0; i--) {
-    if (safeTotal >= PET_STAGES[i].minSavingsVnd) {
+  for (let i = stages.length - 1; i >= 0; i--) {
+    if (safeTotal >= stages[i].minSavingsVnd) {
       stageIndex = i;
       break;
     }
   }
-  const stage = PET_STAGES[stageIndex];
-  const nextStage = stageIndex < PET_STAGES.length - 1 ? PET_STAGES[stageIndex + 1] : null;
+  const stage = stages[stageIndex];
+  const nextStage = stageIndex < stages.length - 1 ? stages[stageIndex + 1] : null;
   const progressPct = nextStage
     ? Math.min(
         100,
@@ -108,7 +154,6 @@ export function computePetStatus(
   const metDailyMin = todayFedVnd >= dailyMin;
   const daysSinceFed = pet.lastFedDate ? dayDiff(pet.lastFedDate, today) : 999;
 
-  // Fullness computation
   let fullness: number;
   if (metDailyMin) {
     const bonus = Math.min(20, Math.round(((todayFedVnd - dailyMin) / dailyMin) * 20));
@@ -133,12 +178,12 @@ export function computePetStatus(
   if (todayFedVnd >= dailyMin * 2) {
     mood = 'ecstatic';
     moodLabel = 'Phấn khích · Siêu no';
-    speech = `Cảm ơn bạn nha! ${pet.name} sắp tiến hóa rồi ✨`;
+    speech = `Linh khí dồi dào! ${pet.name} sắp đột phá cảnh giới mới ✨`;
   } else if (metDailyMin) {
     if (hour >= 23 || hour < 5) {
       mood = 'sleeping';
       moodLabel = 'Ngủ ngon · Đã ăn đủ';
-      speech = 'Zzz... No rồi, chúc bạn ngủ ngon nha!';
+      speech = 'Zzz... Linh khí viên mãn, chúc chủ nhân ngủ ngon!';
     } else {
       mood = 'happy';
       moodLabel = 'Vui vẻ · Đã ăn đủ';
@@ -153,11 +198,12 @@ export function computePetStatus(
     moodLabel = 'Đang đói nhẹ';
     speech =
       todayFedVnd > 0
-        ? `Cố chút nữa! Cho ${pet.name} thêm ${fmt(remainingTodayVnd)} để đủ bữa hôm nay nha.`
-        : `Hôm nay chưa ăn nè! Nạp tối thiểu ${fmt(dailyMin)} cho ${pet.name} nha 🍪`;
+        ? `Cố chút nữa! Cho ${pet.name} thêm ${fmt(remainingTodayVnd)} để đủ bữa hôm nay.`
+        : `Hôm nay chưa ăn nè! Nạp tối thiểu ${fmt(dailyMin)} cho ${pet.name} nha.`;
   }
 
   return {
+    stages,
     stage,
     stageIndex,
     nextStage,
