@@ -7,6 +7,17 @@ export interface ChangelogEntry {
 
 export const APP_CHANGELOG: ChangelogEntry[] = [
   {
+    version: '1.0.0.6',
+    date: '2026-12-25',
+    title: 'Thủy Mặc Hiện Đại (Modern Shuimo) & Linh Thú 3D (.glb) 16 Cấp',
+    highlights: [
+      'Thiết kế lại toàn bộ giao diện theo phong cách Thủy Mặc Hiện Đại (Modern Shuimo): giấy Tuyên ngà ấm, mực đêm huyền bí, ấn triện chu sa và nền núi mây đồng bộ cả màn hình chính, hộp thoại, xác nhận và cài đặt.',
+      'Cập nhật 4 giao diện Theme Studio: Thủy Mặc Bạch Vân, Huyền Mặc Hoàng Kim, Thanh Ngọc Sơn Thủy và Yên Hà Mặc Vận với độ tương phản rõ nét trên cả Light & Dark.',
+      'Nâng cấp Linh Thú Tiết Kiệm sang mô hình 3D (.glb) thật xoay 360° với 16 giai đoạn riêng biệt (Cửu Vĩ Lv.1→Lv.8 và Bạch Long Lv.1→Lv.8) kèm chuyển đổi nhanh 3D / 2D.',
+      'Hỗ trợ nhập mô hình 3D (.glb) tùy chỉnh ngoại tuyến theo từng loài và cấp tiến hóa ngay trong cài đặt linh thú.',
+    ],
+  },
+  {
     version: '1.0.0.5',
     date: '2026-12-25',
     title: 'Linh Thú Tranh Vẽ Thủy Mặc Thật · Cửu Vĩ & Bạch Long 8 Cấp Tiến Hóa',

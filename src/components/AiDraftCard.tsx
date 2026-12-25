@@ -109,9 +109,10 @@ export const AiDraftCard: React.FC<AiDraftCardProps> = ({
 
   if (editing) {
     return (
-      <GlassPanel padded className="space-y-3 border border-[var(--accent)]/40">
-        <div className="flex items-center justify-between gap-2">
+      <GlassPanel padded className="space-y-3">
+        <div className="flex items-center justify-between gap-2 pb-2 border-b border-[var(--glass-border-outer)]">
           <span className="text-[12.5px] font-extrabold text-[var(--fg)] inline-flex items-center gap-1.5">
+            <span className="sm-seal-dot" style={{ background: 'var(--accent)' }} aria-hidden="true" />
             <Pencil size={13} style={{ color: 'var(--accent)' }} /> Sửa giao dịch AI đề xuất
           </span>
           <button
@@ -145,12 +146,21 @@ export const AiDraftCard: React.FC<AiDraftCardProps> = ({
                 style={{
                   background: active
                     ? val === 'income'
-                      ? 'var(--income)'
+                      ? 'color-mix(in srgb, var(--income) 18%, transparent)'
                       : val === 'transfer'
                         ? 'var(--accent)'
-                        : 'var(--expense)'
+                        : 'color-mix(in srgb, var(--expense) 18%, transparent)'
                     : 'transparent',
-                  color: active ? '#fff' : 'var(--fg-muted)',
+                  color: active
+                    ? val === 'transfer'
+                      ? 'var(--accent-fg)'
+                      : val === 'income'
+                        ? 'var(--income)'
+                        : 'var(--expense)'
+                    : 'var(--fg-muted)',
+                  border: active && val !== 'transfer'
+                    ? `1px solid color-mix(in srgb, ${val === 'income' ? 'var(--income)' : 'var(--expense)'} 42%, transparent)`
+                    : '1px solid transparent',
                 }}
               >
                 {label}
@@ -290,9 +300,19 @@ export const AiDraftCard: React.FC<AiDraftCardProps> = ({
         <div className="min-w-0 space-y-0.5">
           <div className="flex items-center gap-1.5 flex-wrap">
             <span
-              className="px-2 py-0.5 rounded-full text-[10px] font-extrabold text-white"
+              className="px-2 py-0.5 rounded-full text-[10px] font-extrabold border"
               style={{
-                background: isIncome ? 'var(--income)' : isTransfer ? 'var(--accent)' : 'var(--expense)',
+                background: isTransfer
+                  ? 'var(--accent)'
+                  : isIncome
+                    ? 'color-mix(in srgb, var(--income) 15%, transparent)'
+                    : 'color-mix(in srgb, var(--expense) 15%, transparent)',
+                borderColor: isTransfer
+                  ? 'transparent'
+                  : isIncome
+                    ? 'color-mix(in srgb, var(--income) 36%, transparent)'
+                    : 'color-mix(in srgb, var(--expense) 36%, transparent)',
+                color: isTransfer ? 'var(--accent-fg)' : isIncome ? 'var(--income)' : 'var(--expense)',
               }}
             >
               {KIND_LABELS[command.kind] || 'Chi tiêu'}
@@ -321,6 +341,8 @@ export const AiDraftCard: React.FC<AiDraftCardProps> = ({
           {formatVnd(command.amount)}
         </div>
       </div>
+
+      <div className="sm-divider" aria-hidden="true" />
 
       <div className="flex flex-wrap gap-2 justify-end">
         <GlassButton size="sm" onClick={() => setEditing(true)}>

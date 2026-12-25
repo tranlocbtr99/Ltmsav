@@ -23,7 +23,15 @@ try {
   }
   assert.ok(ready, 'Vite preview server did not start in time');
 
-  browser = await chromium.launch({ headless: true });
+  browser = await chromium.launch({
+    headless: true,
+    args: [
+      '--use-gl=angle',
+      '--use-angle=swiftshader',
+      '--enable-unsafe-swiftshader',
+      '--ignore-gpu-blocklist',
+    ],
+  });
   const context = await browser.newContext({
     viewport: { width: 390, height: 844 },
     timezoneId: 'Asia/Ho_Chi_Minh',
@@ -175,11 +183,31 @@ try {
       const overflow = await page.evaluate(() => document.documentElement.scrollWidth > window.innerWidth + 1);
       assert.ok(!overflow, `Horizontal overflow on ${s.file} (${dark ? 'dark' : 'light'})`);
       await page.screenshot({ animations: 'disabled', path: `ui-proof/v7/${s.file}-${dark ? 'dark' : 'light'}.png` });
+      if (s.file === 'home') {
+        await page.screenshot({ animations: 'disabled', path: `ui-proof/v1006_home-${dark ? 'dark' : 'light'}.png` });
+      }
     }
   }
 
   // Light mode interactive flow checks
   await page.evaluate(() => document.documentElement.classList.remove('dark'));
+
+  // 0. Capture AddTransactionModal (v1006_modal-add-tx.png)
+  await nav.getByRole('button', { name: /Trang chủ/ }).click();
+  await page.waitForTimeout(250);
+  await page.getByRole('button', { name: 'Ghi nhanh' }).first().click();
+  await page.waitForTimeout(350);
+  const addTxOverflow = await page.evaluate(() => document.documentElement.scrollWidth > window.innerWidth + 1);
+  assert.ok(!addTxOverflow, 'Horizontal overflow on AddTransactionModal');
+  await page.screenshot({ animations: 'disabled', path: 'ui-proof/v1006_modal-add-tx.png' });
+  await page.keyboard.press('Escape');
+  await page.waitForTimeout(250);
+  // Fallback close button if Escape didn't close the sheet
+  const closeAddBtn = page.getByRole('button', { name: 'Đóng' }).first();
+  if (await closeAddBtn.isVisible().catch(() => false)) {
+    await closeAddBtn.click();
+    await page.waitForTimeout(250);
+  }
 
   // 1. Grand Wealth Hero Artwork check -> AeroIsland -> ExpenseInbox -> Chi/Thu toggle -> Balance sync approve
   await nav.getByRole('button', { name: /Trang chủ/ }).click();
@@ -211,6 +239,14 @@ try {
   assert.equal(await flipBtn.getAttribute('aria-pressed'), 'true');
   await page.screenshot({ animations: 'disabled', path: 'ui-proof/v7/lustre-wallet-flipped.png' });
 
+  // 2b. Capture Confirmation dialog (v1006_modal-confirm.png) on Assets
+  await page.getByRole('button', { name: 'Xóa Tiền mặt' }).click();
+  await page.getByRole('alertdialog').waitFor({ timeout: 5000 });
+  await page.waitForTimeout(250);
+  await page.screenshot({ animations: 'disabled', path: 'ui-proof/v1006_modal-confirm.png' });
+  await page.getByRole('alertdialog').getByRole('button', { name: /Hủy/ }).click();
+  await page.waitForTimeout(200);
+
   // 3. SavingsPots & Plan tab non-truncation check
   await nav.getByRole('button', { name: /Kế hoạch/ }).click();
   const planTabs = page.getByRole('group', { name: 'Phân mục kế hoạch' });
@@ -239,31 +275,49 @@ try {
   await page.waitForTimeout(250);
   await page.screenshot({ animations: 'disabled', path: 'ui-proof/v7/reports-bloom.png' });
 
-  // 6. Painterly Cửu Vĩ & Bạch Long with 8 distinct evolution stages (Lv.1 → Lv.8)
+  // 6. 3D .glb Spirit Pet (Cửu Vĩ & Bạch Long) with 8 distinct evolution stages (Lv.1 → Lv.8)
   await nav.getByRole('button', { name: /Kế hoạch/ }).click();
   await page.getByRole('group', { name: 'Phân mục kế hoạch' }).getByRole('button', { name: /Hũ \(1\)/ }).click();
   const evoStrip = page.getByRole('group', { name: '8 giai đoạn tiến hóa linh thú' });
   await evoStrip.waitFor();
   assert.equal(await evoStrip.locator('button').count(), 8, 'Expected 8 evolution stage buttons');
-  const petArtOk = await page.evaluate(() => {
-    const imgs = [...document.querySelectorAll('img[src^="/art/pet/"]')];
-    return { total: imgs.length, loaded: imgs.filter(i => i.complete && i.naturalWidth > 0).length };
-  });
-  assert.ok(petArtOk.total >= 9 && petArtOk.loaded === petArtOk.total, `Broken pet art: ${JSON.stringify(petArtOk)}`);
+
+  const verify3DCanvas = async (label) => {
+    const canvas = page.locator('.sm-pet-3d-wrap canvas, canvas.sm-pet-3d-canvas').first();
+    await canvas.waitFor({ state: 'visible', timeout: 15000 });
+    await page.waitForTimeout(1600);
+    await page.evaluate(() => new Promise(r => requestAnimationFrame(() => requestAnimationFrame(() => r()))));
+    const box = await canvas.boundingBox();
+    assert.ok(box && box.width >= 100 && box.height >= 100, `Expected non-zero 3D WebGL canvas for ${label}, got ${JSON.stringify(box)}`);
+    const hasWebGL = await canvas.evaluate(el => {
+      try {
+        const gl = el.getContext('webgl2') || el.getContext('webgl');
+        return Boolean(gl && el.width > 0 && el.height > 0);
+      } catch {
+        return false;
+      }
+    });
+    assert.ok(hasWebGL, `WebGL context unavailable on canvas for ${label}`);
+    console.log(`3D canvas verified for ${label}: ${Math.round(box.width)}x${Math.round(box.height)}`);
+  };
+
+  await verify3DCanvas('Cửu Vĩ (fox)');
+  await page.screenshot({ animations: 'disabled', path: 'ui-proof/v1006_pet-3d-fox.png' });
   await page.screenshot({ animations: 'disabled', path: 'ui-proof/v7/pet-cuuvi-light.png' });
 
   // Preview Lv.8 Cửu Vĩ Thần
   await evoStrip.getByRole('button', { name: /Lv\.8/ }).click();
-  await page.waitForTimeout(250);
+  await page.waitForTimeout(1200);
   await page.screenshot({ animations: 'disabled', path: 'ui-proof/v7/pet-evo-preview.png' });
 
-  // Switch to Bạch Long & capture Dark mode
+  // Switch to Bạch Long & capture 3D stage (Dark mode)
   await page.getByRole('button', { name: 'Cài đặt linh thú' }).click();
   await page.getByRole('button', { name: /Bạch Long/ }).click();
   await page.getByRole('button', { name: 'Lưu cài đặt linh thú' }).click();
-  await page.waitForTimeout(250);
+  await page.waitForTimeout(400);
   await page.evaluate(() => document.documentElement.classList.add('dark'));
-  await page.waitForTimeout(200);
+  await verify3DCanvas('Bạch Long (dragon)');
+  await page.screenshot({ animations: 'disabled', path: 'ui-proof/v1006_pet-3d-dragon.png' });
   await page.screenshot({ animations: 'disabled', path: 'ui-proof/v7/pet-bachlong-dark.png' });
   await page.evaluate(() => document.documentElement.classList.remove('dark'));
   await page.getByRole('button', { name: /\+20k|\+20\.000/i }).first().click();
@@ -283,11 +337,14 @@ try {
   // 8. Theme Studio switching + "Có gì mới" Changelog Modal
   await page.locator('header').getByRole('button', { name: 'Hồ sơ và Cài đặt' }).click();
   await page.getByText('Kho giao diện (Theme Studio)').waitFor();
+  await page.screenshot({ animations: 'disabled', path: 'ui-proof/v1006_profile-shuimo.png' });
   await page.getByRole('button', { name: /Có gì mới/ }).click();
   await page.getByText('Có gì mới trên LTMsav').waitFor();
+  await page.waitForTimeout(250);
+  await page.screenshot({ animations: 'disabled', path: 'ui-proof/v1006_modal-ota.png' });
   await page.screenshot({ animations: 'disabled', path: 'ui-proof/v7/ota-whats-new.png' });
   await page.getByRole('button', { name: 'Đã hiểu' }).click();
-  await page.getByRole('button', { name: /Obsidian Gold/ }).click();
+  await page.getByRole('button', { name: /Huyền Mặc Hoàng Kim|Obsidian Gold/ }).click();
   await page.waitForTimeout(200);
   await page.screenshot({ animations: 'disabled', path: 'ui-proof/v7/profile-themes.png' });
   await page.evaluate(() => document.documentElement.classList.add('dark'));

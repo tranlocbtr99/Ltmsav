@@ -10,6 +10,7 @@ export interface PetStageDef {
   minSavingsVnd: number;
   tagline: string;
   imageSrc: string;
+  modelSrc: string;
   heroBackdropSrc: string;
 }
 
@@ -57,6 +58,7 @@ export function getPetStagesForSpecies(species: SavingsPetSpecies): PetStageDef[
     title: metaList[idx].title,
     tagline: metaList[idx].tagline,
     imageSrc: `/art/pet/${prefix}-lv${t.level}.jpg`,
+    modelSrc: `/models/pet/${prefix}-lv${t.level}.glb`,
     heroBackdropSrc,
   }));
 }

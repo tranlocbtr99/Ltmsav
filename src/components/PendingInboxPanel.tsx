@@ -80,10 +80,10 @@ export const PendingInboxPanel: React.FC<PendingInboxPanelProps> = ({
   const statusBadge = !status
     ? { label: 'Chỉ chạy đầy đủ trên Android APK', color: 'var(--fg-muted)', bg: 'var(--glass-well)', icon: ShieldAlert }
     : !permGranted
-      ? { label: 'Chưa cấp quyền đọc thông báo', color: 'var(--expense)', bg: 'rgba(225,29,72,0.14)', icon: ShieldAlert }
+      ? { label: 'Chưa cấp quyền đọc thông báo', color: 'var(--expense)', bg: 'color-mix(in srgb, var(--expense) 13%, transparent)', icon: ShieldAlert }
       : connected
-        ? { label: 'Đã cấp quyền & đang lắng nghe', color: 'var(--income)', bg: 'rgba(5,150,105,0.14)', icon: ShieldCheck }
-        : { label: 'Đã cấp quyền · chờ kết nối lại', color: 'var(--warning)', bg: 'rgba(217,119,6,0.14)', icon: ShieldAlert };
+        ? { label: 'Đã cấp quyền & đang lắng nghe', color: 'var(--income)', bg: 'color-mix(in srgb, var(--income) 13%, transparent)', icon: ShieldCheck }
+        : { label: 'Đã cấp quyền · chờ kết nối lại', color: 'var(--warning)', bg: 'color-mix(in srgb, var(--warning) 13%, transparent)', icon: ShieldAlert };
 
   const StatusIcon = statusBadge.icon;
 
@@ -143,8 +143,9 @@ export const PendingInboxPanel: React.FC<PendingInboxPanelProps> = ({
               <StatusIcon className="w-3.5 h-3.5" />
             </span>
             <div className="min-w-0">
-              <h3 className="text-[13.5px] font-bold text-[var(--fg)] truncate leading-tight">
-                Chờ duyệt ({pending.length})
+              <h3 className="text-[13.5px] font-bold text-[var(--fg)] truncate leading-tight flex items-center gap-1.5">
+                <span className="sm-seal-dot" style={{ background: statusBadge.color }} aria-hidden="true" />
+                <span className="truncate">Chờ duyệt ({pending.length})</span>
               </h3>
               <p className="text-[10.5px] font-medium truncate" style={{ color: statusBadge.color }}>
                 {statusBadge.label}
@@ -202,7 +203,11 @@ export const PendingInboxPanel: React.FC<PendingInboxPanelProps> = ({
             {status && !permGranted && (
               <div
                 className="rounded-2xl p-3 text-[11.5px] leading-relaxed space-y-1 border"
-                style={{ background: 'rgba(217,119,6,0.08)', borderColor: 'rgba(217,119,6,0.28)', color: 'var(--fg)' }}
+                style={{
+                  background: 'color-mix(in srgb, var(--warning) 10%, transparent)',
+                  borderColor: 'color-mix(in srgb, var(--warning) 30%, transparent)',
+                  color: 'var(--fg)',
+                }}
               >
                 <p className="font-bold">Hướng dẫn bật quyền trên Android 13+ / Xiaomi / Oppo / Samsung:</p>
                 <p className="text-[var(--fg-muted)]">
@@ -257,8 +262,12 @@ export const PendingInboxPanel: React.FC<PendingInboxPanelProps> = ({
                           className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-[10.5px] font-extrabold fg-press border"
                           style={{
                             color: isIncome ? 'var(--income)' : 'var(--expense)',
-                            borderColor: isIncome ? 'rgba(5,150,105,0.35)' : 'rgba(225,29,72,0.35)',
-                            background: isIncome ? 'rgba(5,150,105,0.12)' : 'rgba(225,29,72,0.12)',
+                            borderColor: isIncome
+                              ? 'color-mix(in srgb, var(--income) 34%, transparent)'
+                              : 'color-mix(in srgb, var(--expense) 34%, transparent)',
+                            background: isIncome
+                              ? 'color-mix(in srgb, var(--income) 12%, transparent)'
+                              : 'color-mix(in srgb, var(--expense) 12%, transparent)',
                           }}
                         >
                           <ArrowLeftRight className="w-2.5 h-2.5" />
@@ -267,7 +276,10 @@ export const PendingInboxPanel: React.FC<PendingInboxPanelProps> = ({
                         {item.possibleDuplicateTxId && (
                           <span
                             className="text-[10.5px] font-semibold px-2 py-0.5 rounded-full inline-flex items-center gap-1"
-                            style={{ background: 'rgba(217, 119, 6, 0.14)', color: 'var(--warning)' }}
+                            style={{
+                              background: 'color-mix(in srgb, var(--warning) 14%, transparent)',
+                              color: 'var(--warning)',
+                            }}
                           >
                             <AlertTriangle className="w-3 h-3" /> Có thể trùng
                           </span>

@@ -500,7 +500,14 @@ export const AiScreen: React.FC<AiScreenProps> = ({
                 onClick={() => receiptInputRef.current?.click()}
                 className="fg-cmd-tile fg-press"
               >
-                <span className="w-8 h-8 rounded-xl bg-sky-500/15 text-sky-500 inline-flex items-center justify-center mb-1.5">
+                <span
+                  className="w-8 h-8 rounded-xl inline-flex items-center justify-center mb-1.5"
+                  style={{
+                    background: 'color-mix(in srgb, var(--accent) 14%, transparent)',
+                    border: '1px solid color-mix(in srgb, var(--accent) 26%, transparent)',
+                    color: 'var(--accent)',
+                  }}
+                >
                   <Camera size={16} />
                 </span>
                 <p className="text-[12.5px] font-extrabold text-[var(--fg)] leading-tight">Quét hóa đơn</p>
@@ -511,7 +518,14 @@ export const AiScreen: React.FC<AiScreenProps> = ({
                 onClick={() => void sendMessage('Phân tích chi tiêu tháng này của tôi')}
                 className="fg-cmd-tile fg-press"
               >
-                <span className="w-8 h-8 rounded-xl bg-emerald-500/15 text-emerald-500 inline-flex items-center justify-center mb-1.5">
+                <span
+                  className="w-8 h-8 rounded-xl inline-flex items-center justify-center mb-1.5"
+                  style={{
+                    background: 'color-mix(in srgb, var(--income) 14%, transparent)',
+                    border: '1px solid color-mix(in srgb, var(--income) 26%, transparent)',
+                    color: 'var(--income)',
+                  }}
+                >
                   <Sparkles size={16} />
                 </span>
                 <p className="text-[12.5px] font-extrabold text-[var(--fg)] leading-tight">Phân tích tháng</p>
@@ -522,7 +536,14 @@ export const AiScreen: React.FC<AiScreenProps> = ({
                 onClick={() => void sendMessage('Dự báo dòng tiền 30 ngày tới của tôi thế nào?')}
                 className="fg-cmd-tile fg-press"
               >
-                <span className="w-8 h-8 rounded-xl bg-violet-500/15 text-violet-500 inline-flex items-center justify-center mb-1.5">
+                <span
+                  className="w-8 h-8 rounded-xl inline-flex items-center justify-center mb-1.5"
+                  style={{
+                    background: 'color-mix(in srgb, var(--accent-2) 16%, transparent)',
+                    border: '1px solid color-mix(in srgb, var(--accent-2) 28%, transparent)',
+                    color: 'var(--accent-2)',
+                  }}
+                >
                   <ShoppingBag size={16} />
                 </span>
                 <p className="text-[12.5px] font-extrabold text-[var(--fg)] leading-tight">Dự báo 30 ngày</p>
@@ -533,7 +554,14 @@ export const AiScreen: React.FC<AiScreenProps> = ({
                 onClick={toggleVoice}
                 className="fg-cmd-tile fg-press"
               >
-                <span className="w-8 h-8 rounded-xl bg-rose-500/15 text-rose-500 inline-flex items-center justify-center mb-1.5">
+                <span
+                  className="w-8 h-8 rounded-xl inline-flex items-center justify-center mb-1.5"
+                  style={{
+                    background: 'color-mix(in srgb, var(--expense) 14%, transparent)',
+                    border: '1px solid color-mix(in srgb, var(--expense) 26%, transparent)',
+                    color: 'var(--expense)',
+                  }}
+                >
                   <Mic size={16} />
                 </span>
                 <p className="text-[12.5px] font-extrabold text-[var(--fg)] leading-tight">Nói ghi nhanh</p>
@@ -562,7 +590,7 @@ export const AiScreen: React.FC<AiScreenProps> = ({
               <div key={m.id} className={`flex flex-col ${m.role === 'user' ? 'items-end' : 'items-start'} gap-1.5`}>
                 <div
                   className={`max-w-[90%] px-4 py-3 rounded-[22px] text-[13.5px] leading-relaxed ${
-                    m.role === 'user' ? 'lg-btn-primary text-white' : 'lg-glass text-[var(--fg)]'
+                    m.role === 'user' ? 'lg-btn-primary' : 'lg-glass text-[var(--fg)]'
                   }`}
                 >
                   {m.role === 'assistant' ? (
@@ -575,7 +603,7 @@ export const AiScreen: React.FC<AiScreenProps> = ({
                 {m.role === 'assistant' && m.id !== 'welcome' && (
                   <div className="flex items-center gap-2 px-1">
                     {m.usedFinancialContext && (
-                      <span className="inline-flex items-center gap-1 text-[10.5px] font-medium px-2 py-0.5 rounded-full bg-[var(--glass-control)] border border-[var(--glass-border-outer)] text-[var(--accent)]">
+                      <span className="inline-flex items-center gap-1 text-[10.5px] font-medium px-2 py-0.5 rounded-full bg-[var(--glass-surface-strong)] border border-[var(--glass-border-outer)] text-[var(--accent)]">
                         <Lock size={10} /> Đã tham chiếu dữ liệu tài chính
                       </span>
                     )}
@@ -621,7 +649,14 @@ export const AiScreen: React.FC<AiScreenProps> = ({
           </div>
 
           {listening && (
-            <div className="flex items-center justify-between gap-3 px-4 py-2 rounded-full bg-rose-500/12 border border-rose-500/30 text-[12px] font-bold text-[var(--expense)]">
+            <div
+              className="flex items-center justify-between gap-3 px-4 py-2 rounded-full text-[12px] font-bold"
+              style={{
+                background: 'color-mix(in srgb, var(--expense) 11%, var(--glass-surface-strong))',
+                border: '1px solid color-mix(in srgb, var(--expense) 32%, transparent)',
+                color: 'var(--expense)',
+              }}
+            >
               <div className="flex items-center gap-2.5">
                 <div className="fg-voice-wave" aria-hidden="true">
                   <span /><span /><span /><span /><span />
@@ -724,11 +759,12 @@ export const AiScreen: React.FC<AiScreenProps> = ({
                   <div className="flex items-center justify-between gap-2">
                     <span className="text-[14px] font-bold text-[var(--fg)]">{opt.optionName}</span>
                     <span
-                      className={`text-[11px] font-semibold px-2 py-0.5 rounded-full ${
-                        opt.isAffordable
-                          ? 'bg-emerald-500/15 text-emerald-600 dark:text-emerald-400'
-                          : 'bg-rose-500/15 text-rose-600 dark:text-rose-400'
-                      }`}
+                      className="text-[11px] font-semibold px-2.5 py-0.5 rounded-full shrink-0"
+                      style={{
+                        background: `color-mix(in srgb, ${opt.isAffordable ? 'var(--income)' : 'var(--expense)'} 14%, transparent)`,
+                        border: `1px solid color-mix(in srgb, ${opt.isAffordable ? 'var(--income)' : 'var(--expense)'} 28%, transparent)`,
+                        color: opt.isAffordable ? 'var(--income)' : 'var(--expense)',
+                      }}
                     >
                       {opt.isAffordable ? 'Khả thi' : 'Rủi ro cao'}
                     </span>

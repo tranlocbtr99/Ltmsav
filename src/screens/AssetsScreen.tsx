@@ -136,7 +136,7 @@ export const AssetsScreen: React.FC<AssetsScreenProps> = ({
       creditLimit,
       currency: 'VND',
       iconName: accType === 'bank' ? 'Landmark' : accType === 'savings' ? 'PiggyBank' : accType === 'credit' ? 'CreditCard' : 'Wallet',
-      color: accType === 'savings' ? '#8B5CF6' : accType === 'bank' ? '#0EA5E9' : '#10B981',
+      color: accType === 'savings' ? '#b8893c' : accType === 'bank' ? '#235a6e' : '#1f7a5a',
     });
     setAccName(''); setAccBal(''); setAccLimit(''); setAddAccOpen(false);
   };
@@ -250,11 +250,11 @@ export const AssetsScreen: React.FC<AssetsScreenProps> = ({
             const safeIdx = cardIdx % activeAccounts.length;
             const currentAcc = activeAccounts[safeIdx];
             const cardGrads: Record<AccountType, string> = {
-              bank: 'linear-gradient(135deg, #0369a1, #1d4ed8 58%, #38bdf8)',
-              cash: 'linear-gradient(135deg, #047857, #059669 58%, #34d399)',
-              savings: 'linear-gradient(135deg, #6d28d9, #7c3aed 58%, #c084fc)',
-              wallet: 'linear-gradient(135deg, #be185d, #db2777 58%, #fb7185)',
-              credit: 'linear-gradient(135deg, #0f172a, #1e293b 58%, #475569)',
+              bank: 'linear-gradient(135deg, #163340, #235a6e 58%, #477f91)',
+              cash: 'linear-gradient(135deg, #12362a, #1f7a5a 58%, #3fa17e)',
+              savings: 'linear-gradient(135deg, #4b3818, #8c6628 58%, #b8893c)',
+              wallet: 'linear-gradient(135deg, #3a2335, #6c3b55 58%, #a66a82)',
+              credit: 'linear-gradient(135deg, #0b0e13, #1e2430 58%, #454d5b)',
             };
             const shiftCard = (step: number) => {
               setCardIdx(i => (i + step + activeAccounts.length) % activeAccounts.length);
@@ -323,7 +323,7 @@ export const AssetsScreen: React.FC<AssetsScreenProps> = ({
                           <span>{currentAcc.accountNumber ? `•••• ${currentAcc.accountNumber.slice(-4)}` : `${safeIdx + 1}/${activeAccounts.length}`}</span>
                         </div>
                       </div>
-                      <div className="fg-lustre-face fg-lustre-back fg-metal-card overflow-hidden" style={{ background: 'linear-gradient(135deg, #070b14, #1c2434)' }}>
+                      <div className="fg-lustre-face fg-lustre-back fg-metal-card overflow-hidden" style={{ background: 'linear-gradient(135deg, #0b0e13, #1b2029 65%, #2b2419)' }}>
                         <div className="absolute left-0 right-0 top-5 h-9 bg-black/80 border-y border-white/10" aria-hidden="true" />
                         <div className="relative z-10 pt-10 flex items-center justify-between text-[11.5px] font-bold text-white/90">
                           <span>Chi tiết · {currentAcc.name}</span>
@@ -472,13 +472,13 @@ export const AssetsScreen: React.FC<AssetsScreenProps> = ({
               imageSrc="/illustrations/debt-banner.svg"
               eyebrow="Nghĩa vụ"
               title="Sổ nợ"
-              accent="linear-gradient(135deg, #881337, #e11d48)"
+              accent="linear-gradient(135deg, #6b1f1c, #be342b)"
             />
             <EditorialBanner
               imageSrc="/illustrations/loan-banner.svg"
               eyebrow="Phải thu"
               title="Cho vay"
-              accent="linear-gradient(135deg, #065f46, #059669)"
+              accent="linear-gradient(135deg, #124030, #1f7a5a)"
             />
           </div>
           {debtCompare.interestSavedByAvalancheVnd > 0 && (

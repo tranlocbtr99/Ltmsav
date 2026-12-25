@@ -44,16 +44,16 @@ export const SavingsPetAvatar: React.FC<SavingsPetAvatarProps> = ({
           : 'fg-pet-breathe';
 
   const ringGradient = isHighTier
-    ? 'conic-gradient(from 0deg, #fff3b0, #f59e0b, #fb7185, #fde68a, #f59e0b, #fff3b0)'
+    ? 'conic-gradient(from 0deg, #f7e4b2, #b8893c, #be342b, #d4a853, #f7e4b2)'
     : isFox
-      ? 'conic-gradient(from 0deg, #fbcfe8, #f43f5e, #fde68a, #f9a8d4, #fbcfe8)'
-      : 'conic-gradient(from 0deg, #bae6fd, #0ea5e9, #a5b4fc, #67e8f9, #bae6fd)';
+      ? 'conic-gradient(from 0deg, #f4d3da, #be342b, #d4a853, #e6a8b7, #f4d3da)'
+      : 'conic-gradient(from 0deg, #cde3e8, #235a6e, #52a392, #8cc3cf, #cde3e8)';
 
   const glowColor = isHighTier
-    ? 'rgba(245, 158, 11, 0.55)'
+    ? 'rgba(212, 168, 83, 0.48)'
     : isFox
-      ? 'rgba(244, 63, 94, 0.44)'
-      : 'rgba(14, 165, 233, 0.48)';
+      ? 'rgba(190, 52, 43, 0.36)'
+      : 'rgba(35, 90, 110, 0.42)';
 
   const compact = size < 90;
 
@@ -83,7 +83,7 @@ export const SavingsPetAvatar: React.FC<SavingsPetAvatarProps> = ({
           boxShadow: `0 14px 30px -10px ${glowColor}, inset 0 1px 0 rgba(255,255,255,0.65)`,
         }}
       >
-        <div className="relative w-full h-full rounded-full overflow-hidden bg-[#101828]">
+        <div className="relative w-full h-full rounded-full overflow-hidden bg-[#12161d]">
           <img
             src={stageDef.imageSrc}
             alt={stageDef.title}
@@ -124,12 +124,12 @@ export const SavingsPetAvatar: React.FC<SavingsPetAvatarProps> = ({
           aria-hidden="true"
         >
           <svg width="42" height="42" viewBox="0 0 42 42" className="drop-shadow-md">
-            <circle cx="22" cy="18" r="15" fill="rgba(255,252,245,0.96)" stroke={isStarving ? '#e11d48' : '#d97706'} strokeWidth="2.2" />
-            <circle cx="8" cy="31" r="4" fill="rgba(255,252,245,0.92)" stroke={isStarving ? '#e11d48' : '#d97706'} strokeWidth="1.2" />
-            <path d="M13 21 C13 12 31 12 31 21 C31 24 13 24 13 21 Z" fill="#fef3c7" stroke="#b47d1e" strokeWidth="1.4" />
-            <path d="M19 14 Q22 11 25 14 M17 16 Q20 14 22 17 M27 16 Q24 14 22 17" fill="none" stroke="#b47d1e" strokeWidth="1.1" strokeLinecap="round" />
+            <circle cx="22" cy="18" r="15" fill="rgba(255,252,245,0.96)" stroke={isStarving ? '#be342b' : '#b8893c'} strokeWidth="2.2" />
+            <circle cx="8" cy="31" r="4" fill="rgba(255,252,245,0.92)" stroke={isStarving ? '#be342b' : '#b8893c'} strokeWidth="1.2" />
+            <path d="M13 21 C13 12 31 12 31 21 C31 24 13 24 13 21 Z" fill="#fef3c7" stroke="#9a6e25" strokeWidth="1.4" />
+            <path d="M19 14 Q22 11 25 14 M17 16 Q20 14 22 17 M27 16 Q24 14 22 17" fill="none" stroke="#9a6e25" strokeWidth="1.1" strokeLinecap="round" />
             {isStarving && (
-              <path d="M10 11 Q13 16 10 19 Q7 16 10 11 Z" fill="#38bdf8" />
+              <path d="M10 11 Q13 16 10 19 Q7 16 10 11 Z" fill="#52a392" />
             )}
           </svg>
         </div>
@@ -140,7 +140,7 @@ export const SavingsPetAvatar: React.FC<SavingsPetAvatarProps> = ({
         <span
           aria-hidden="true"
           className="absolute -top-0.5 -right-0.5 w-4 h-4 rounded-full border-2 border-white flex items-center justify-center shadow"
-          style={{ background: isStarving ? '#e11d48' : '#f59e0b' }}
+          style={{ background: isStarving ? '#be342b' : '#b8893c' }}
         >
           <span className="w-1.5 h-1.5 rounded-full bg-white" />
         </span>
@@ -164,9 +164,9 @@ export const SavingsPetAvatar: React.FC<SavingsPetAvatarProps> = ({
           viewBox="0 0 180 180"
           className="absolute inset-0 w-full h-full pointer-events-none fg-pet-sparkle"
         >
-          <path d="M18 38 L22 26 L26 38 L38 42 L26 46 L22 58 L18 46 L6 42 Z" fill="#fef08a" />
-          <path d="M154 28 L157 18 L160 28 L170 31 L160 34 L157 44 L154 34 L144 31 Z" fill={isFox ? '#fda4af' : '#7dd3fc'} />
-          <path d="M152 142 L155 134 L158 142 L166 145 L158 148 L155 156 L152 148 L144 145 Z" fill="#fde68a" />
+          <path d="M18 38 L22 26 L26 38 L38 42 L26 46 L22 58 L18 46 L6 42 Z" fill="#f7e4b2" />
+          <path d="M154 28 L157 18 L160 28 L170 31 L160 34 L157 44 L154 34 L144 31 Z" fill={isFox ? '#f2a6b7' : '#80c4d4'} />
+          <path d="M152 142 L155 134 L158 142 L166 145 L158 148 L155 156 L152 148 L144 145 Z" fill="#d4a853" />
         </svg>
       )}
     </div>

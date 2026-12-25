@@ -27,14 +27,14 @@ export const AppUpdateBanner: React.FC<AppUpdateBannerProps> = ({
 
   const versionLabel = otaState.version || updateInfo?.latestVersion || '';
 
+  const toneColor = isReady ? 'var(--income)' : 'var(--accent)';
+
   return (
     <div className="mb-3">
       <div
-        className="p-3 rounded-2xl text-white shadow-lg text-xs flex items-center justify-between gap-2.5"
+        className="sm-paper-card p-3 text-xs flex items-center justify-between gap-2.5"
         style={{
-          background: isReady
-            ? 'linear-gradient(135deg, #047857, #059669)'
-            : 'linear-gradient(135deg, var(--accent), var(--accent-2))',
+          borderColor: `color-mix(in srgb, ${toneColor} 34%, transparent)`,
         }}
       >
         <button
@@ -42,32 +42,42 @@ export const AppUpdateBanner: React.FC<AppUpdateBannerProps> = ({
           onClick={onOpenOtaModal}
           className="flex items-center gap-2.5 min-w-0 flex-1 text-left"
         >
-          <div className="w-8 h-8 rounded-xl bg-white/20 backdrop-blur-md flex items-center justify-center shrink-0">
+          <div
+            className="w-8 h-8 rounded-xl flex items-center justify-center shrink-0 border"
+            style={{
+              background: `color-mix(in srgb, ${toneColor} 13%, transparent)`,
+              borderColor: `color-mix(in srgb, ${toneColor} 28%, transparent)`,
+              color: toneColor,
+            }}
+          >
             {isReady ? (
-              <CheckCircle2 className="w-4 h-4 text-white" />
+              <CheckCircle2 className="w-4 h-4" />
             ) : isDownloading ? (
-              <Download className="w-4 h-4 text-white animate-bounce" />
+              <Download className="w-4 h-4 animate-bounce" />
             ) : (
-              <ArrowDownToLine className="w-4 h-4 text-white" />
+              <ArrowDownToLine className="w-4 h-4" />
             )}
           </div>
           <div className="min-w-0 flex-1">
-            <div className="font-bold truncate">
-              {isReady
-                ? `Đã tải sẵn LTMsav v${versionLabel}`
-                : isDownloading
-                  ? `Đang tải v${versionLabel} · ${otaState.percent}%`
-                  : `Đã có phiên bản mới v${versionLabel}`}
+            <div className="font-bold text-[var(--fg)] truncate flex items-center gap-1.5">
+              <span className="sm-seal-dot" style={{ background: toneColor }} aria-hidden="true" />
+              <span className="truncate">
+                {isReady
+                  ? `Đã tải sẵn LTMsav v${versionLabel}`
+                  : isDownloading
+                    ? `Đang tải v${versionLabel} · ${otaState.percent}%`
+                    : `Đã có phiên bản mới v${versionLabel}`}
+              </span>
             </div>
             {isDownloading ? (
-              <div className="h-1.5 rounded-full bg-white/25 overflow-hidden mt-1">
+              <div className="fg-ota-track mt-1.5">
                 <div
-                  className="h-full rounded-full bg-white transition-all duration-150"
+                  className="fg-ota-progress"
                   style={{ width: `${Math.max(4, otaState.percent)}%` }}
                 />
               </div>
             ) : (
-              <p className="text-[11px] text-white/85 truncate mt-0.5">
+              <p className="text-[11px] text-[var(--fg-muted)] truncate mt-0.5">
                 {isReady
                   ? 'Chạm "Cài đặt ngay" hoặc để cài đặt sau'
                   : 'Chạm để xem "Có gì mới" & tải ngay trong app'}
@@ -81,7 +91,12 @@ export const AppUpdateBanner: React.FC<AppUpdateBannerProps> = ({
             <button
               type="button"
               onClick={onInstallNow}
-              className="px-3 py-1.5 bg-white text-emerald-700 font-bold rounded-xl text-[11.5px] active:scale-95 whitespace-nowrap shadow-sm"
+              className="px-3 py-1.5 font-bold rounded-full text-[11.5px] active:scale-95 whitespace-nowrap shadow-sm border"
+              style={{
+                background: 'color-mix(in srgb, var(--income) 16%, transparent)',
+                borderColor: 'color-mix(in srgb, var(--income) 40%, transparent)',
+                color: 'var(--income)',
+              }}
             >
               Cài đặt ngay
             </button>
@@ -89,7 +104,8 @@ export const AppUpdateBanner: React.FC<AppUpdateBannerProps> = ({
             <button
               type="button"
               onClick={onOpenOtaModal}
-              className="px-3 py-1.5 bg-white text-blue-700 font-bold rounded-xl text-[11.5px] active:scale-95 whitespace-nowrap shadow-sm"
+              className="px-3 py-1.5 font-bold rounded-full text-[11.5px] active:scale-95 whitespace-nowrap shadow-sm"
+              style={{ background: 'var(--accent)', color: 'var(--accent-fg)' }}
             >
               {isDownloading ? 'Chi tiết' : 'Xem & Tải'}
             </button>
@@ -98,7 +114,7 @@ export const AppUpdateBanner: React.FC<AppUpdateBannerProps> = ({
             <button
               type="button"
               onClick={() => setIsDismissed(true)}
-              className="p-1 rounded-full text-white/75 hover:text-white"
+              className="p-1 rounded-full text-[var(--fg-muted)] hover:text-[var(--fg)]"
               aria-label="Ẩn thông báo cập nhật"
             >
               <X className="w-4 h-4" />

@@ -54,13 +54,14 @@ export const OtaUpdateModal: React.FC<OtaUpdateModalProps> = ({
           <>
             {/* Version transition pill */}
             <div className="flex items-center justify-between gap-2 px-3.5 py-2.5 rounded-2xl bg-[var(--glass-well)] border border-[var(--glass-border-outer)] text-[13px]">
-              <div className="flex items-center gap-2 font-bold tabular-nums">
+              <div className="flex items-center gap-2 font-bold tabular-nums min-w-0">
+                <span className="sm-seal sm-seal-gold" aria-hidden="true">新</span>
                 <span className="text-[var(--fg-muted)]">v{currentVersion}</span>
                 <span className="text-[var(--fg-faint)]">→</span>
                 <span style={{ color: 'var(--accent)' }}>v{targetVersion}</span>
               </div>
               {totalBytes > 0 && (
-                <span className="text-[11.5px] font-semibold text-[var(--fg-muted)] tabular-nums">
+                <span className="sm-badge tabular-nums shrink-0">
                   {formatBytesMb(totalBytes)}
                 </span>
               )}
@@ -103,7 +104,10 @@ export const OtaUpdateModal: React.FC<OtaUpdateModalProps> = ({
             {otaState.status === 'ready' && (
               <div
                 className="rounded-2xl p-3.5 border space-y-2"
-                style={{ background: 'rgba(16,185,129,0.1)', borderColor: 'rgba(16,185,129,0.32)' }}
+                style={{
+                  background: 'color-mix(in srgb, var(--income) 11%, transparent)',
+                  borderColor: 'color-mix(in srgb, var(--income) 32%, transparent)',
+                }}
               >
                 <div className="flex items-center gap-2 text-[13px] font-extrabold" style={{ color: 'var(--income)' }}>
                   <PackageCheck size={17} />
@@ -119,12 +123,18 @@ export const OtaUpdateModal: React.FC<OtaUpdateModalProps> = ({
             {otaState.status === 'error' && (
               <div
                 className="rounded-2xl p-3 border flex items-start gap-2 text-[12px]"
-                style={{ background: 'rgba(225,29,72,0.08)', borderColor: 'rgba(225,29,72,0.3)', color: 'var(--expense)' }}
+                style={{
+                  background: 'color-mix(in srgb, var(--expense) 10%, transparent)',
+                  borderColor: 'color-mix(in srgb, var(--expense) 30%, transparent)',
+                  color: 'var(--expense)',
+                }}
               >
                 <AlertTriangle size={15} className="shrink-0 mt-0.5" />
                 <span>{otaState.error || 'Tải cập nhật thất bại. Vui lòng thử lại.'}</span>
               </div>
             )}
+
+            <div className="sm-divider" aria-hidden="true" />
 
             {/* What's New Preview */}
             <div className="space-y-1.5">
@@ -178,8 +188,11 @@ export const OtaUpdateModal: React.FC<OtaUpdateModalProps> = ({
                     </span>
                     {idx === 0 && (
                       <span
-                        className="px-2 py-0.5 rounded-full text-[10px] font-bold text-white"
-                        style={{ background: 'linear-gradient(135deg, var(--accent), var(--accent-2))' }}
+                        className="px-2 py-0.5 rounded-full text-[10px] font-bold"
+                        style={{
+                          background: 'linear-gradient(135deg, var(--accent), var(--accent-2))',
+                          color: 'var(--accent-fg)',
+                        }}
                       >
                         Mới nhất
                       </span>

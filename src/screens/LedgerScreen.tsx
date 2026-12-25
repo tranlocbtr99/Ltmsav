@@ -234,14 +234,14 @@ export const LedgerScreen: React.FC<LedgerScreenProps> = ({
                 <span className="text-[9.5px] opacity-80">{d.dow}</span>
                 <span className="text-[12.5px] font-extrabold leading-tight">{d.dd}</span>
                 <span className="flex items-center gap-0.5 h-1.5 mt-0.5">
-                  {d.hasInc && <span className="w-1 h-1 rounded-full bg-emerald-400" />}
-                  {d.hasExp && <span className="w-1 h-1 rounded-full bg-rose-400" />}
+                  {d.hasInc && <span className="w-1 h-1 rounded-full" style={{ background: 'var(--income)' }} />}
+                  {d.hasExp && <span className="w-1 h-1 rounded-full" style={{ background: 'var(--expense)' }} />}
                 </span>
               </button>
             ))}
           </div>
           {accountFilter !== 'all' && (
-            <div className="flex items-center justify-between gap-2 px-3.5 py-2 rounded-full bg-[var(--glass-control)] border border-[var(--glass-border)] text-[12.5px]">
+            <div className="flex items-center justify-between gap-2 px-3.5 py-2 rounded-full bg-[var(--glass-surface-strong)] border border-[var(--glass-border-outer)] text-[12.5px]">
               <span className="text-[var(--fg)] truncate">
                 Đang lọc ví: <strong>{accMap.get(accountFilter)?.name || 'Tài khoản'}</strong>
               </span>
@@ -280,8 +280,11 @@ export const LedgerScreen: React.FC<LedgerScreenProps> = ({
                         onClick={() => onSelectTx(tx)}
                         icon={
                           <div
-                            className="w-9 h-9 rounded-2xl flex items-center justify-center"
-                            style={{ background: `${cat?.color || '#64748b'}22`, color: cat?.color || '#64748b' }}
+                            className="w-9 h-9 rounded-2xl flex items-center justify-center shrink-0"
+                            style={{
+                              background: `color-mix(in srgb, ${cat?.color || 'var(--accent)'} 14%, transparent)`,
+                              color: cat?.color || 'var(--accent)',
+                            }}
                           >
                             <DynamicIcon name={cat?.iconName || (isTr ? 'ArrowRightLeft' : 'Receipt')} className="w-4 h-4" />
                           </div>
@@ -448,7 +451,7 @@ export const LedgerScreen: React.FC<LedgerScreenProps> = ({
                   label: it.cat?.name || 'Khác',
                   amount: it.amount,
                   pct: it.pct,
-                  color: it.cat?.color || '#3898ff',
+                  color: it.cat?.color || 'var(--accent)',
                 }))}
               />
               <GlassPanel padded className="space-y-3">

@@ -32,11 +32,50 @@ const THEME_GALLERY: {
   desc: string;
   bg: string;
   dot: string;
+  fg: string;
+  muted: string;
+  border: string;
 }[] = [
-  { id: 'glacier', name: 'Glacier Crystal', desc: 'Kính cobalt pha lê', bg: 'linear-gradient(135deg,#07193f,#0b46b5,#0284c7)', dot: '#38bdf8' },
-  { id: 'obsidian-gold', name: 'Obsidian Gold', desc: 'Đen titan & vàng', bg: 'linear-gradient(135deg,#0b0d14,#1c1917,#57421d)', dot: '#e6be6a' },
-  { id: 'emerald-prestige', name: 'Emerald Prestige', desc: 'Lục bảo quý tộc', bg: 'linear-gradient(135deg,#022c22,#065f46,#0f766e)', dot: '#34d399' },
-  { id: 'aurora-violet', name: 'Aurora Violet', desc: 'Tím cực quang', bg: 'linear-gradient(135deg,#1e1b4b,#5b21b6,#9d174d)', dot: '#c084fc' },
+  {
+    id: 'glacier',
+    name: 'Thủy Mặc Bạch Vân',
+    desc: 'Giấy Tuyên ngà ấm · Lam sơn thủy',
+    bg: 'linear-gradient(135deg, #f4f1ea 0%, #e7e1d4 58%, #d1dde0 100%)',
+    dot: '#235a6e',
+    fg: '#181c22',
+    muted: '#4a5463',
+    border: 'rgba(24, 28, 34, 0.14)',
+  },
+  {
+    id: 'obsidian-gold',
+    name: 'Huyền Mặc Hoàng Kim',
+    desc: 'Mực đêm huyền bí · Vàng kim cổ',
+    bg: 'linear-gradient(135deg, #0b0e13 0%, #171c24 58%, #352915 100%)',
+    dot: '#d4a853',
+    fg: '#f2ede2',
+    muted: '#b5bdc9',
+    border: 'rgba(212, 168, 83, 0.34)',
+  },
+  {
+    id: 'emerald-prestige',
+    name: 'Thanh Ngọc Sơn Thủy',
+    desc: 'Ngọc bích thanh nhã · Sương núi',
+    bg: 'linear-gradient(135deg, #0d2420 0%, #19433b 58%, #2e6d61 100%)',
+    dot: '#6cc4ae',
+    fg: '#eef6f3',
+    muted: '#bfd8d1',
+    border: 'rgba(108, 196, 174, 0.34)',
+  },
+  {
+    id: 'aurora-violet',
+    name: 'Yên Hà Mặc Vận',
+    desc: 'Ráng chiều tử đằng · Anh đào',
+    bg: 'linear-gradient(135deg, #1b1323 0%, #3a2645 58%, #6d4158 100%)',
+    dot: '#e3a2b8',
+    fg: '#f7f1f5',
+    muted: '#d6c3cf',
+    border: 'rgba(227, 162, 184, 0.34)',
+  },
 ];
 import release from '../../release.json';
 
@@ -233,15 +272,25 @@ export const ProfileScreen: React.FC<ProfileScreenProps> = ({
                   type="button"
                   aria-pressed={active}
                   onClick={() => onUpdateSettings({ ...settings, visualTheme: t.id })}
-                  className="fg-theme-swatch"
-                  style={{ background: t.bg }}
+                  className="fg-theme-swatch text-left"
+                  style={{ background: t.bg, borderColor: active ? 'var(--accent)' : t.border }}
                 >
                   <div className="flex items-center justify-between gap-2">
-                    <span className="w-3.5 h-3.5 rounded-full border border-white/50" style={{ background: t.dot }} />
-                    {active && <Check size={14} className="text-white" />}
+                    <span className="inline-flex items-center gap-1.5">
+                      <span
+                        className="w-3.5 h-3.5 rounded-full"
+                        style={{ background: t.dot, border: `1px solid ${t.border}` }}
+                      />
+                      <span
+                        className="w-2 h-2 rounded-sm opacity-80"
+                        style={{ background: 'var(--expense)' }}
+                        aria-hidden="true"
+                      />
+                    </span>
+                    {active && <Check size={14} style={{ color: t.fg }} />}
                   </div>
-                  <p className="text-[12.5px] font-extrabold text-white mt-2 truncate">{t.name}</p>
-                  <p className="text-[10.5px] text-white/78 truncate">{t.desc}</p>
+                  <p className="text-[12px] font-extrabold mt-2 leading-snug" style={{ color: t.fg }}>{t.name}</p>
+                  <p className="text-[10px] mt-0.5 leading-snug" style={{ color: t.muted }}>{t.desc}</p>
                 </button>
               );
             })}
@@ -251,8 +300,8 @@ export const ProfileScreen: React.FC<ProfileScreenProps> = ({
           <Row
             onClick={onToggleTheme}
             icon={isDark ? <Sun size={18} style={{ color: 'var(--warning)' }} /> : <Moon size={18} style={{ color: 'var(--accent-2)' }} />}
-            title="Giao diện Liquid Glass"
-            subtitle={isDark ? 'Chế độ tối (Dark Glass)' : 'Chế độ sáng (Clear Light Glass)'}
+            title="Chế độ Thủy Mặc"
+            subtitle={isDark ? 'Chế độ tối (Huyền Mặc)' : 'Chế độ sáng (Giấy Tuyên)'}
             trailing={<ChevronRight size={16} className="text-[var(--fg-muted)]" />}
           />
           <Row
@@ -328,7 +377,7 @@ export const ProfileScreen: React.FC<ProfileScreenProps> = ({
               setSupportCopied(false);
               setSupportSheet(true);
             }}
-            icon={<Heart size={18} style={{ color: '#f43f5e' }} />}
+            icon={<Heart size={18} style={{ color: 'var(--expense)' }} />}
             title="Ủng hộ tác giả"
             subtitle="Mời tác giả một ly cà phê ☕"
             trailing={<ChevronRight size={16} className="text-[var(--fg-muted)]" />}
@@ -385,9 +434,15 @@ export const ProfileScreen: React.FC<ProfileScreenProps> = ({
               <span className="text-[11px] text-[var(--fg-muted)] block">Chủ tài khoản</span>
               <span className="text-[13.5px] font-semibold text-[var(--fg)]">Tran Minh Loc</span>
             </div>
-            <div className="flex items-center justify-between gap-2 px-3.5 py-2.5 rounded-2xl bg-emerald-500/10 border border-emerald-500/30">
+            <div
+              className="flex items-center justify-between gap-2 px-3.5 py-2.5 rounded-2xl"
+              style={{
+                background: 'color-mix(in srgb, var(--income) 10%, var(--glass-well))',
+                border: '1px solid color-mix(in srgb, var(--income) 28%, transparent)',
+              }}
+            >
               <div className="min-w-0">
-                <span className="text-[11px] text-emerald-600 dark:text-emerald-400 block">Số tài khoản</span>
+                <span className="text-[11px] font-semibold block" style={{ color: 'var(--income)' }}>Số tài khoản</span>
                 <span className="text-[15px] font-extrabold text-[var(--fg)] tabular-nums">4444444790</span>
               </div>
               <GlassButton size="sm" variant="primary" onClick={handleCopyBankAccount}>

@@ -4,7 +4,7 @@
   "type": "module",
   "scripts": {
     "dev": "tsx server.ts",
-    "build": "vite build",
+    "build": "node scripts/generate-pet-glbs.mjs && vite build",
     "start": "node server.ts",
     "lint": "tsc --noEmit",
     "logo": "python3 scripts/update_logo.py",
@@ -19,7 +19,8 @@
     "firebase": "^13.4.0",
     "lucide-react": "^0.475.0",
     "react": "^19.0.0",
-    "react-dom": "^19.0.0"
+    "react-dom": "^19.0.0",
+    "three": "^0.174.0"
   },
   "devDependencies": {
     "@tailwindcss/vite": "^4.0.9",
@@ -28,6 +29,7 @@
     "@types/node": "^22.13.5",
     "@types/react": "^19.0.10",
     "@types/react-dom": "^19.0.4",
+    "@types/three": "^0.174.0",
     "@vitejs/plugin-react": "^4.3.4",
     "tailwindcss": "^4.0.9",
     "tsx": "^4.19.3",

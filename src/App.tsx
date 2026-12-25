@@ -1,5 +1,5 @@
 import React, { useEffect, useState } from 'react';
-import { CheckCircle2 } from 'lucide-react';
+import { AlertCircle, CheckCircle2 } from 'lucide-react';
 import { Capacitor } from '@capacitor/core';
 import { storage } from './services/storage';
 import {
@@ -204,15 +204,22 @@ export const App: React.FC = () => {
       setIsDark(dark);
       document.documentElement.classList.toggle('dark', dark);
       document.documentElement.setAttribute('data-vtheme', vtheme);
-      const themeColor = dark
-        ? vtheme === 'obsidian-gold'
-          ? '#07080d'
-          : '#060a14'
-        : vtheme === 'emerald-prestige'
-          ? '#e8f4ef'
+      const themeColor =
+        vtheme === 'emerald-prestige'
+          ? dark
+            ? '#0b1412'
+            : '#edf4f1'
           : vtheme === 'aurora-violet'
-            ? '#efeafd'
-            : '#e9f0fb';
+            ? dark
+              ? '#120e17'
+              : '#f3eff6'
+            : vtheme === 'obsidian-gold'
+              ? dark
+                ? '#0b0e13'
+                : '#f2ede3'
+              : dark
+                ? '#0e1318'
+                : '#f4f1ea';
       document.querySelector('meta[name="theme-color"]')?.setAttribute('content', themeColor);
       void syncSystemBarsTheme(dark);
     };
@@ -666,14 +673,22 @@ export const App: React.FC = () => {
         onDelete={(id) => { storage.softDeleteTransaction(id); reload(); showToast('Đã chuyển vào thùng rác (có thể hoàn tác)'); }}
       />
 
-      {toast && (
-        <div className="lg-toast-wrap">
-          <div className="lg-toast lg-enter" role="status">
-            <CheckCircle2 size={15} style={{ color: 'var(--income)' }} />
-            <span>{toast}</span>
+      {toast && (() => {
+        const isAlertToast = /không thể|thất bại|chưa cấp quyền|chỉ hỗ trợ|không có/i.test(toast);
+        return (
+          <div className="lg-toast-wrap">
+            <div className="lg-toast lg-enter" role="status">
+              <span
+                className={`sm-seal shrink-0 ${isAlertToast ? '' : 'sm-seal-jade'}`}
+                aria-hidden="true"
+              >
+                {isAlertToast ? <AlertCircle size={13} /> : <CheckCircle2 size={13} />}
+              </span>
+              <span className="leading-snug">{toast}</span>
+            </div>
           </div>
-        </div>
-      )}
+        );
+      })()}
 
       <OtaUpdateModal
         open={otaModalOpen}

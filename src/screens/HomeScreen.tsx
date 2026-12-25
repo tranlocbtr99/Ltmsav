@@ -291,7 +291,10 @@ export const HomeScreen: React.FC<HomeScreenProps> = ({
           className="fg-island"
         >
           <span className="inline-flex items-center gap-2 min-w-0">
-            <span className="w-6 h-6 rounded-full bg-rose-500 text-white flex items-center justify-center shrink-0">
+            <span
+              className="w-6 h-6 rounded-full text-white flex items-center justify-center shrink-0"
+              style={{ background: 'var(--expense)' }}
+            >
               <BellRing size={13} />
             </span>
             <span className="text-[12.5px] font-bold truncate">
@@ -342,12 +345,12 @@ export const HomeScreen: React.FC<HomeScreenProps> = ({
           <div
             className="fg-cashflow-pill"
             style={{
-              background: 'linear-gradient(135deg, rgba(6,78,59,0.72), rgba(16,185,129,0.44))',
-              borderColor: 'rgba(110,231,183,0.45)',
+              background: 'linear-gradient(135deg, color-mix(in srgb, var(--income) 44%, rgba(11,14,19,0.74)), color-mix(in srgb, var(--income) 26%, rgba(11,14,19,0.5)))',
+              borderColor: 'color-mix(in srgb, var(--income) 52%, rgba(255,253,248,0.22))',
             }}
           >
             <div className="relative z-10">
-              <p className="text-[10.5px] font-semibold text-emerald-100 inline-flex items-center gap-1">
+              <p className="text-[10.5px] font-semibold inline-flex items-center gap-1" style={{ color: 'rgba(232,248,241,0.92)' }}>
                 <TrendingUp size={12} /> Thu tháng này
               </p>
               <p className="text-[15.5px] font-extrabold text-white tabular-nums truncate mt-0.5">
@@ -358,12 +361,12 @@ export const HomeScreen: React.FC<HomeScreenProps> = ({
           <div
             className="fg-cashflow-pill"
             style={{
-              background: 'linear-gradient(135deg, rgba(136,19,55,0.74), rgba(225,29,72,0.44))',
-              borderColor: 'rgba(253,164,175,0.45)',
+              background: 'linear-gradient(135deg, color-mix(in srgb, var(--expense) 44%, rgba(11,14,19,0.74)), color-mix(in srgb, var(--expense) 26%, rgba(11,14,19,0.5)))',
+              borderColor: 'color-mix(in srgb, var(--expense) 52%, rgba(255,253,248,0.22))',
             }}
           >
             <div className="relative z-10">
-              <p className="text-[10.5px] font-semibold text-rose-100 inline-flex items-center gap-1">
+              <p className="text-[10.5px] font-semibold inline-flex items-center gap-1" style={{ color: 'rgba(252,235,232,0.92)' }}>
                 <TrendingDown size={12} /> Chi tháng này
               </p>
               <p className="text-[15.5px] font-extrabold text-white tabular-nums truncate mt-0.5">
@@ -381,11 +384,11 @@ export const HomeScreen: React.FC<HomeScreenProps> = ({
               <div className="fg-ratio-track">
                 <div
                   className="fg-ratio-fill"
-                  style={{ width: `${incPct}%`, background: 'linear-gradient(90deg, #34d399, #10b981)' }}
+                  style={{ width: `${incPct}%`, background: 'linear-gradient(90deg, color-mix(in srgb, var(--income) 78%, #f2ede2), var(--income))' }}
                 />
                 <div
                   className="fg-ratio-fill"
-                  style={{ width: `${100 - incPct}%`, background: 'linear-gradient(90deg, #fb7185, #e11d48)' }}
+                  style={{ width: `${100 - incPct}%`, background: 'linear-gradient(90deg, color-mix(in srgb, var(--expense) 78%, #f2ede2), var(--expense))' }}
                 />
               </div>
               <div className="flex justify-between text-[10px] font-semibold text-white/75 tabular-nums">
@@ -615,8 +618,7 @@ export const HomeScreen: React.FC<HomeScreenProps> = ({
               <button
                 type="button"
                 onClick={onOpenAdd}
-                className="h-9 px-4 rounded-full text-[13px] font-bold text-white fg-press"
-                style={{ background: 'linear-gradient(135deg, var(--accent), var(--accent-2))' }}
+                className="lg-btn lg-btn-sm lg-btn-primary fg-press"
               >
                 + Ghi nhanh
               </button>
@@ -634,8 +636,11 @@ export const HomeScreen: React.FC<HomeScreenProps> = ({
                   onClick={() => onSelectTx(tx)}
                   icon={
                     <div
-                      className="w-9 h-9 rounded-2xl flex items-center justify-center"
-                      style={{ background: `${cat?.color || '#64748b'}22`, color: cat?.color || '#64748b' }}
+                      className="w-9 h-9 rounded-2xl flex items-center justify-center shrink-0"
+                      style={{
+                        background: `color-mix(in srgb, ${cat?.color || 'var(--accent)'} 14%, transparent)`,
+                        color: cat?.color || 'var(--accent)',
+                      }}
                     >
                       <DynamicIcon name={cat?.iconName || (isTr ? 'ArrowRightLeft' : 'Receipt')} className="w-4 h-4" />
                     </div>

@@ -210,7 +210,7 @@ export const PlanScreen: React.FC<PlanScreenProps> = ({
       onToast('Nhập tên và số tiền mục tiêu hợp lệ.');
       return;
     }
-    const palette = ['#007aff', '#059669', '#7c3aed', '#e11d48', '#d97706'];
+    const palette = ['#235a6e', '#1f7a5a', '#b8893c', '#be342b', '#6d4c6f'];
     onUpsertGoal({
       name: goalName.trim(),
       targetAmount,
@@ -273,8 +273,8 @@ export const PlanScreen: React.FC<PlanScreenProps> = ({
               </p>
             </div>
           </div>
-          <GlassButton size="sm" variant="primary" onClick={handlePostDueOccurrences}>
-            Ghi nhận đến hạn
+          <GlassButton size="sm" variant="primary" className="shrink-0" onClick={handlePostDueOccurrences}>
+            Ghi nhận
           </GlassButton>
         </GlassPanel>
       )}
@@ -286,7 +286,7 @@ export const PlanScreen: React.FC<PlanScreenProps> = ({
             eyebrow="Kiểm soát thông minh"
             title="Ngân sách theo danh mục"
             subtitle="Theo dõi tốc độ chi tiêu hàng ngày và cảnh báo sớm khi sắp vượt trần."
-            accent="linear-gradient(135deg, #0f4fb8, #1e3a8a)"
+            accent="linear-gradient(135deg, #163a47, #235a6e)"
           />
           <SmartBudgetPanel
             budgets={budgets}
@@ -386,7 +386,7 @@ export const PlanScreen: React.FC<PlanScreenProps> = ({
             eyebrow="Tự động hóa 0₫"
             title="Lịch định kỳ & Nhắc nhở"
             subtitle="Đặt nhắc ghi chép cuối ngày, chốt sao kê thẻ tín dụng và kỳ trả góp ngay trên máy."
-            accent="linear-gradient(135deg, #4c1d95, #1e3a8a)"
+            accent="linear-gradient(135deg, #2d2036, #4b3152)"
           />
           {/* Local Reminders Panel (offline AlarmManager on Android) */}
           <GlassPanel padded className="space-y-2.5">
@@ -502,7 +502,11 @@ export const PlanScreen: React.FC<PlanScreenProps> = ({
                         type="button"
                         onClick={() => onSaveRecurring(recurringRules.filter(x => x.id !== r.id))}
                         aria-label="Xóa"
-                        className="w-8 h-8 rounded-full bg-rose-500/10 flex items-center justify-center text-[var(--expense)]"
+                        className="w-8 h-8 rounded-full flex items-center justify-center shrink-0"
+                        style={{
+                          background: 'color-mix(in srgb, var(--expense) 12%, transparent)',
+                          color: 'var(--expense)',
+                        }}
                       >
                         <Trash2 size={14} />
                       </button>
