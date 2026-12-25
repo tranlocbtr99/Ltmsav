@@ -307,27 +307,76 @@ try {
     console.log(`3D canvas verified for ${label}: ${Math.round(box.width)}x${Math.round(box.height)}`);
   };
 
-  await verify3DCanvas('Cửu Vĩ (fox)', 6000);
+  // Capture 4x4 contact sheet of ALL 16 real AI 3D models through the actual SavingsPet3DViewer
+  const capturePetCrop = async (levelLabel, settleMs = 2400) => {
+    await evoStrip.getByRole('button', { name: new RegExp(`^Lv\\.${levelLabel}\\b|Lv\\.${levelLabel}\\s`) }).first().click();
+    await verify3DCanvas(`sheet-lv${levelLabel}`, settleMs);
+    const canvasEl = page.locator('.sm-pet-3d-wrap canvas, canvas.sm-pet-3d-canvas').first();
+    const buf = await canvasEl.screenshot({ animations: 'disabled' });
+    return `data:image/png;base64,${buf.toString('base64')}`;
+  };
+
+  const sheetItems = [];
+  // Fox Lv.1..8 (light mode)
+  for (let lv = 1; lv <= 8; lv++) {
+    const dataUrl = await capturePetCrop(lv, lv === 5 ? 3000 : 2200);
+    sheetItems.push({ label: `fox-lv${lv}`, dataUrl });
+  }
+  await page.screenshot({ animations: 'disabled', path: 'ui-proof/v1007_pet-3d-fox-lv8.png' });
+  await page.screenshot({ animations: 'disabled', path: 'ui-proof/v7/pet-evo-preview.png' });
+  // Re-click Lv.5 so default view matches fox-lv5 screenshot
+  await evoStrip.getByRole('button', { name: /Lv\.5/ }).first().click();
+  await verify3DCanvas('Cửu Vĩ (fox)', 2800);
   await page.screenshot({ animations: 'disabled', path: 'ui-proof/v1006_pet-3d-fox.png' });
   await page.screenshot({ animations: 'disabled', path: 'ui-proof/v1007_pet-3d-fox.png' });
   await page.screenshot({ animations: 'disabled', path: 'ui-proof/v7/pet-cuuvi-light.png' });
 
-  // Preview Lv.8 Cửu Vĩ Thần in 3D
-  await evoStrip.getByRole('button', { name: /Lv\.8/ }).click();
-  await verify3DCanvas('Cửu Vĩ Thần (fox-lv8)', 6000);
-  await page.screenshot({ animations: 'disabled', path: 'ui-proof/v1007_pet-3d-fox-lv8.png' });
-  await page.screenshot({ animations: 'disabled', path: 'ui-proof/v7/pet-evo-preview.png' });
-
-  // Switch to Bạch Long & capture 3D stage (Dark mode)
+  // Switch to Bạch Long & capture Lv.1..8 (Dark mode)
   await page.getByRole('button', { name: 'Cài đặt linh thú' }).click();
   await page.getByRole('button', { name: /Bạch Long/ }).click();
   await page.getByRole('button', { name: 'Lưu cài đặt linh thú' }).click();
   await page.waitForTimeout(400);
   await page.evaluate(() => document.documentElement.classList.add('dark'));
-  await verify3DCanvas('Bạch Long (dragon)', 6000);
+  for (let lv = 1; lv <= 8; lv++) {
+    const dataUrl = await capturePetCrop(lv, 2200);
+    sheetItems.push({ label: `dragon-lv${lv}`, dataUrl });
+  }
+  await evoStrip.getByRole('button', { name: /Lv\.5/ }).first().click();
+  await verify3DCanvas('Bạch Long (dragon)', 2800);
   await page.screenshot({ animations: 'disabled', path: 'ui-proof/v1006_pet-3d-dragon.png' });
   await page.screenshot({ animations: 'disabled', path: 'ui-proof/v1007_pet-3d-dragon.png' });
   await page.screenshot({ animations: 'disabled', path: 'ui-proof/v7/pet-bachlong-dark.png' });
+
+  // Stitch 16 real rendered frames into 1024x1024 4x4 labeled PNG contact sheet
+  const sheetB64 = await page.evaluate(async (items) => {
+    const size = 1024, cell = 256;
+    const c = document.createElement('canvas');
+    c.width = size; c.height = size;
+    const ctx = c.getContext('2d');
+    ctx.fillStyle = '#181c22';
+    ctx.fillRect(0, 0, size, size);
+    for (let i = 0; i < items.length; i++) {
+      const col = i % 4, row = Math.floor(i / 4);
+      const x = col * cell, y = row * cell;
+      ctx.fillStyle = i < 8 ? '#ede8de' : '#12171e';
+      ctx.fillRect(x + 2, y + 2, cell - 4, cell - 4);
+      const img = new Image();
+      await new Promise((res, rej) => { img.onload = res; img.onerror = rej; img.src = items[i].dataUrl; });
+      const scale = Math.min((cell - 12) / img.width, (cell - 32) / img.height);
+      const w = img.width * scale, h = img.height * scale;
+      ctx.drawImage(img, x + (cell - w) / 2, y + 4 + ((cell - 28) - h) / 2, w, h);
+      ctx.fillStyle = 'rgba(0,0,0,0.68)';
+      ctx.fillRect(x + 6, y + cell - 24, cell - 12, 18);
+      ctx.fillStyle = '#f2ede2';
+      ctx.font = 'bold 12px monospace';
+      ctx.textAlign = 'center';
+      ctx.fillText(items[i].label, x + cell / 2, y + cell - 11);
+    }
+    return c.toDataURL('image/png').replace(/^data:image\/png;base64,/, '');
+  }, sheetItems);
+  const { writeFile } = await import('node:fs/promises');
+  await writeFile('ui-proof/v1007_pet-3d-sheet.png', Buffer.from(sheetB64, 'base64'));
+  console.log('4x4 3D pet contact sheet written to ui-proof/v1007_pet-3d-sheet.png');
   await page.evaluate(() => document.documentElement.classList.remove('dark'));
   await page.getByRole('button', { name: /\+20k|\+20\.000/i }).first().click();
   await page.waitForTimeout(300);

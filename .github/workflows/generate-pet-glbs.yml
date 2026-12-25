@@ -1,11 +1,6 @@
 name: Generate AI 3D Pet GLBs (Matrix)
 on:
   workflow_dispatch:
-  push:
-    branches: [feat/ltmsav-v7-upgrade]
-    paths:
-      - 'scripts/generate-ai-glbs-ci.py'
-      - '.github/workflows/generate-pet-glbs.yml'
 permissions:
   contents: read
 jobs:

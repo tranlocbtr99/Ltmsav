@@ -142,7 +142,7 @@ export const SavingsPet3DViewer: React.FC<SavingsPet3DViewerProps> = ({
 
     renderer.outputColorSpace = THREE.SRGBColorSpace;
     renderer.toneMapping = THREE.ACESFilmicToneMapping;
-    renderer.toneMappingExposure = 1.15;
+    renderer.toneMappingExposure = 0.82;
     renderer.setClearColor(0x000000, 0);
     renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 2));
 
@@ -199,18 +199,18 @@ export const SavingsPet3DViewer: React.FC<SavingsPet3DViewerProps> = ({
     controls.addEventListener('end', handleControlEnd);
 
     // Modern Shuimo Studio Lighting paired with RoomEnvironment IBL
-    const hemiLight = new THREE.HemisphereLight(0xfdfaf3, 0x3b4859, 1.12);
+    const hemiLight = new THREE.HemisphereLight(0xfdfaf3, 0x3b4859, 0.88);
     scene.add(hemiLight);
 
-    const keyLight = new THREE.DirectionalLight(0xfff4e0, 1.95);
+    const keyLight = new THREE.DirectionalLight(0xfff4e0, 1.55);
     keyLight.position.set(3.2, 4.6, 4.2);
     scene.add(keyLight);
 
-    const rimLight = new THREE.DirectionalLight(isFox ? 0xffb7c9 : 0x7ad6f5, isFox ? 1.45 : 1.55);
+    const rimLight = new THREE.DirectionalLight(isFox ? 0xffb7c9 : 0x7ad6f5, isFox ? 1.15 : 1.25);
     rimLight.position.set(-3.2, 2.4, -3.5);
     scene.add(rimLight);
 
-    const backGoldFill = new THREE.DirectionalLight(0xfde68a, 0.65);
+    const backGoldFill = new THREE.DirectionalLight(0xfde68a, 0.48);
     backGoldFill.position.set(2.5, 0.9, -2.6);
     scene.add(backGoldFill);
 
@@ -349,21 +349,31 @@ export const SavingsPet3DViewer: React.FC<SavingsPet3DViewerProps> = ({
           const origMats = Array.isArray(obj.material) ? obj.material : [obj.material];
           const hasTexture = origMats.some(m => Boolean((m as THREE.MeshStandardMaterial | undefined)?.map));
           if (!hasTexture) {
+            // Deepen raw sRGB-packed vertex colors (e.g. InstantMesh COLOR_0) so pink/gold/azure pop vividly
+            const colAttr = geo.attributes.color;
+            for (let i = 0; i < colAttr.count; i++) {
+              const r = Math.min(1, Math.max(0, colAttr.getX(i)));
+              const g = Math.min(1, Math.max(0, colAttr.getY(i)));
+              const b = Math.min(1, Math.max(0, colAttr.getZ(i)));
+              colAttr.setXYZ(i, Math.pow(r, 1.35), Math.pow(g, 1.35), Math.pow(b, 1.35));
+            }
+            colAttr.needsUpdate = true;
             for (const oldM of origMats) {
               oldM?.dispose();
             }
             obj.material = new THREE.MeshStandardMaterial({
               color: 0xffffff,
               vertexColors: true,
-              roughness: 0.56,
-              metalness: 0.04,
-              envMapIntensity: 0.92,
+              roughness: 0.68,
+              metalness: 0.02,
+              envMapIntensity: 0.36,
               side: THREE.DoubleSide,
             });
           } else {
             for (const m of origMats) {
               if (m instanceof THREE.MeshStandardMaterial) {
                 m.vertexColors = true;
+                m.envMapIntensity = 0.95;
                 m.needsUpdate = true;
               }
             }
@@ -507,43 +517,43 @@ export const SavingsPet3DViewer: React.FC<SavingsPet3DViewerProps> = ({
 
       if (curMood === 'starving') {
         timeScale = 0.72;
-        renderer.toneMappingExposure = 0.88;
+        renderer.toneMappingExposure = 0.68;
         rimLight.color.setHex(0x94a3b8);
-        rimLight.intensity = 1.0;
-        keyLight.intensity = 1.5;
+        rimLight.intensity = 0.85;
+        keyLight.intensity = 1.2;
         controls.autoRotateSpeed = 0.3;
         pivot.position.x = Math.sin(totalTime * 28) * 0.018;
       } else if (curMood === 'hungry') {
         timeScale = 0.88;
-        renderer.toneMappingExposure = 1.0;
+        renderer.toneMappingExposure = 0.78;
         rimLight.color.setHex(isFox ? 0xf2a6b7 : 0x7ab8d9);
-        rimLight.intensity = 1.25;
-        keyLight.intensity = 1.78;
+        rimLight.intensity = 1.0;
+        keyLight.intensity = 1.4;
         controls.autoRotateSpeed = 0.5;
         pivot.position.x = 0;
       } else if (curMood === 'sleeping') {
         timeScale = 0.45;
-        renderer.toneMappingExposure = 0.82;
+        renderer.toneMappingExposure = 0.64;
         rimLight.color.setHex(0xa5b4fc);
-        rimLight.intensity = 1.25;
-        keyLight.intensity = 1.25;
+        rimLight.intensity = 1.05;
+        keyLight.intensity = 1.0;
         controls.autoRotateSpeed = 0.24;
         pivot.position.x = 0;
       } else if (curMood === 'ecstatic') {
         timeScale = 1.28;
-        const pulse = Math.sin(totalTime * 3.8) * 0.14;
-        renderer.toneMappingExposure = 1.25 + pulse * 0.45;
+        const pulse = Math.sin(totalTime * 3.8) * 0.1;
+        renderer.toneMappingExposure = 0.96 + pulse * 0.35;
         rimLight.color.setHex(0xfde68a);
-        rimLight.intensity = 1.9 + pulse;
-        keyLight.intensity = 2.25;
+        rimLight.intensity = 1.45 + pulse;
+        keyLight.intensity = 1.75;
         controls.autoRotateSpeed = 1.15;
         pivot.position.x = 0;
       } else {
         timeScale = 1.0;
-        renderer.toneMappingExposure = 1.15;
+        renderer.toneMappingExposure = 0.82;
         rimLight.color.setHex(isFox ? 0xffb7c9 : 0x7ad6f5);
-        rimLight.intensity = isFox ? 1.45 : 1.55;
-        keyLight.intensity = 1.95;
+        rimLight.intensity = isFox ? 1.15 : 1.25;
+        keyLight.intensity = 1.55;
         controls.autoRotateSpeed = 0.68;
         pivot.position.x = 0;
       }
