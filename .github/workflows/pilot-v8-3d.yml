@@ -54,7 +54,7 @@ jobs:
       - name: Pilot TripoSR CPU (fox-lv5, dragon-lv5)
         env:
           PYTHONPATH: /tmp/TripoSR
-        run: python3 scripts/generate-triposr-cpu.py --stages fox-lv5,dragon-lv5 --cutout-dir public/art/pet/cutout --out-dir out-tsr --resolution 256 --triposr-dir /tmp/TripoSR
+        run: python3 scripts/generate-triposr-cpu.py --stages fox-lv5,dragon-lv5 --cutout-dir public/art/pet/cutout --out-dir out-tsr --resolution 256 --triposr-repo /tmp/TripoSR
       - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
         if: always()
         with:

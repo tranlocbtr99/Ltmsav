@@ -385,29 +385,34 @@ def try_hunyuan2mini(cutout_png: Path, out_glb: Path, stage: str, seed: int = 12
         api_name="/generation_all",
     )
     items = list(gen) if isinstance(gen, (list, tuple)) else [gen]
+    log(f"  [Hunyuan3D-2mini-Turbo] /generation_all returned {len(items)} items: {[type(x).__name__ for x in items]}")
     file_out = items[0] if len(items) > 0 else None
     file_out2 = items[1] if len(items) > 1 else None
-    # Prefer textured file_out2 directly; if missing or oversized, run /on_export_click to simplify
-    target_candidate = file_out2 or file_out
-    try:
-        if target_candidate is not None:
-            _extract_glb_result([target_candidate], out_glb)
-    except Exception:
-        target_candidate = None
+    # Prefer textured file_out2 directly (skip PyMeshLab simplification which throws PyMeshLabException!)
+    for cand_label, cand in (("file_out2", file_out2), ("file_out", file_out)):
+        if cand is None:
+            continue
+        try:
+            _extract_glb_result([cand], out_glb)
+            if out_glb.exists() and out_glb.stat().st_size >= MIN_GLB_BYTES:
+                log(f"  [Hunyuan3D-2mini-Turbo] extracted {cand_label} ({out_glb.stat().st_size} bytes)")
+                return
+        except Exception as exc:
+            log(f"  [Hunyuan3D-2mini-Turbo] {cand_label} extract skipped: {exc}")
 
-    if not out_glb.exists() or out_glb.stat().st_size > MAX_GLB_BYTES:
-        if file_out is not None and file_out2 is not None:
-            log(f"  [Hunyuan3D-2mini-Turbo] simplifying via /on_export_click (target=25000 faces)...")
-            exp = client.predict(
-                file_out=handle_file(str(file_out["path"] if isinstance(file_out, dict) else file_out)),
-                file_out2=handle_file(str(file_out2["path"] if isinstance(file_out2, dict) else file_out2)),
-                file_type="glb",
-                reduce_face=True,
-                export_texture=True,
-                target_face_num=25000,
-                api_name="/on_export_click",
-            )
-            _extract_glb_result(exp, out_glb)
+    # Only call /on_export_click if direct file_out2 extraction didn't yield a valid GLB, with reduce_face=False
+    if file_out is not None and file_out2 is not None:
+        log("  [Hunyuan3D-2mini-Turbo] exporting via /on_export_click (reduce_face=False)...")
+        exp = client.predict(
+            file_out=handle_file(str(file_out["path"] if isinstance(file_out, dict) else file_out)),
+            file_out2=handle_file(str(file_out2["path"] if isinstance(file_out2, dict) else file_out2)),
+            file_type="glb",
+            reduce_face=False,
+            export_texture=True,
+            target_face_num=40000,
+            api_name="/on_export_click",
+        )
+        _extract_glb_result(exp, out_glb)
     if not out_glb.exists():
         raise RuntimeError(f"Hunyuan3D-2mini-Turbo produced no GLB: {gen!r}")
 
@@ -418,7 +423,7 @@ def try_direct3dv3(cutout_png: Path, out_glb: Path, stage: str, seed: int = 2026
     result = client.predict(
         image=handle_file(str(cutout_png)),
         enhance=True,
-        resolution="512",
+        resolution=512,
         seed=seed,
         simplify=True,
         target_faces=35000,
