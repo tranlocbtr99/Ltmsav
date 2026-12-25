@@ -1,17 +1,24 @@
-name: Pilot v1.0.0.8 AI 3D Backends
+name: Generate TripoSR CPU All 16 GLBs (v1.0.0.8)
 on:
   workflow_dispatch:
   push:
     branches: [feat/ltmsav-v7-upgrade]
     paths:
-      - 'scripts/generate-triposr-cpu.py'
       - '.github/workflows/pilot-v8-3d.yml'
 permissions:
   contents: read
 jobs:
-  triposr-cpu:
+  triposr:
     runs-on: ubuntu-24.04
     timeout-minutes: 25
+    strategy:
+      fail-fast: false
+      matrix:
+        shard:
+          - "fox-lv1,fox-lv2,fox-lv3,fox-lv4"
+          - "fox-lv5,fox-lv6,fox-lv7,fox-lv8"
+          - "dragon-lv1,dragon-lv2,dragon-lv3,dragon-lv4"
+          - "dragon-lv5,dragon-lv6,dragon-lv7,dragon-lv8"
     steps:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
       - name: Clone TripoSR & install CPU dependencies
@@ -19,14 +26,14 @@ jobs:
           git clone --depth 1 https://github.com/VAST-AI-Research/TripoSR.git /tmp/TripoSR
           python3 -m pip install --break-system-packages --no-cache-dir torch torchvision --index-url https://download.pytorch.org/whl/cpu
           python3 -m pip install --break-system-packages --no-cache-dir "transformers==4.44.2" "huggingface_hub<1.0" omegaconf einops trimesh pillow scikit-image fast-simplification numpy scipy
-      - name: Pilot TripoSR CPU (fox-lv5, dragon-lv5)
+      - name: Generate TripoSR CPU GLBs (${{ matrix.shard }})
         env:
           PYTHONPATH: /tmp/TripoSR
-        run: python3 scripts/generate-triposr-cpu.py --stages fox-lv5,dragon-lv5 --cutout-dir public/art/pet/cutout --out-dir out-tsr --resolution 256 --triposr-repo /tmp/TripoSR
+        run: python3 scripts/generate-triposr-cpu.py --stages "${{ matrix.shard }}" --cutout-dir public/art/pet/cutout --out-dir out-tsr --resolution 256 --triposr-repo /tmp/TripoSR
       - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
         if: always()
         with:
-          name: pilot-v8-triposr-cpu
+          name: triposr-v8-${{ strategy.job-index }}
           path: out-tsr/*.glb
           if-no-files-found: warn
           retention-days: 3
