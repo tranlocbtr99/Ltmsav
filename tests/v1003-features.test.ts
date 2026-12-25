@@ -1,5 +1,4 @@
 import assert from 'node:assert/strict';
-import { execFileSync } from 'node:child_process';
 import fs from 'node:fs';
 import path from 'node:path';
 import test from 'node:test';
@@ -162,20 +161,17 @@ test('isValidGlbBytes validates glTF 2.0 binary magic, version, and chunk bounds
   assert.equal(isValidGlbBytes(badChunkLen), false);
 });
 
-test('all 16 generated 3D pet .glb files exist with valid glTF 2.0 layout and Idle/Happy animations', () => {
+test('all 16 committed AI 3D pet .glb files exist with valid glTF 2.0 layout and >= 50 KB each', () => {
   const modelDir = path.resolve(process.cwd(), 'public', 'models', 'pet');
-  const scriptPath = path.resolve(process.cwd(), 'scripts', 'generate-pet-glbs.mjs');
-  if (!fs.existsSync(path.join(modelDir, 'fox-lv1.glb'))) {
-    assert.ok(fs.existsSync(scriptPath), 'scripts/generate-pet-glbs.mjs must exist');
-    execFileSync(process.execPath, [scriptPath], { stdio: 'pipe' });
-  }
-
   let totalBytes = 0;
+
   for (const prefix of ['fox', 'dragon']) {
     for (let lv = 1; lv <= 8; lv++) {
       const filePath = path.join(modelDir, `${prefix}-lv${lv}.glb`);
       assert.ok(fs.existsSync(filePath), `Missing ${prefix}-lv${lv}.glb`);
       const buf = fs.readFileSync(filePath);
+      assert.ok(buf.byteLength >= 50_000, `${prefix}-lv${lv}.glb too small: ${buf.byteLength} bytes`);
+
       const bytes = new Uint8Array(buf.buffer, buf.byteOffset, buf.byteLength);
       assert.equal(isValidGlbBytes(bytes), true, `Invalid GLB header in ${prefix}-lv${lv}.glb`);
 
@@ -195,10 +191,8 @@ test('all 16 generated 3D pet .glb files exist with valid glTF 2.0 layout and Id
       const jsonText = buf.subarray(20, 20 + jsonChunkLen).toString('utf8');
       const gltf = JSON.parse(jsonText);
       assert.equal(gltf.asset?.version, '2.0');
-      assert.ok(gltf.nodes?.some((n: { name?: string }) => n.name === 'PetRoot'), 'Missing PetRoot node');
-      const animNames = (gltf.animations || []).map((a: { name?: string }) => a.name);
-      assert.ok(animNames.includes('Idle'), `Missing Idle animation in ${prefix}-lv${lv}.glb`);
-      assert.ok(animNames.includes('Happy'), `Missing Happy animation in ${prefix}-lv${lv}.glb`);
+      assert.ok((gltf.meshes || []).length > 0, `Missing meshes in ${prefix}-lv${lv}.glb`);
+      assert.ok((gltf.accessors || []).length > 0, `Missing accessors in ${prefix}-lv${lv}.glb`);
 
       for (const bv of gltf.bufferViews || []) {
         assert.equal((bv.byteOffset || 0) % 4, 0, `Unaligned bufferView in ${prefix}-lv${lv}.glb`);
@@ -214,6 +208,5 @@ test('all 16 generated 3D pet .glb files exist with valid glTF 2.0 layout and Id
       totalBytes += buf.byteLength;
     }
   }
-  assert.ok(totalBytes > 200_000, 'Generated GLB pack looks unexpectedly tiny');
-  assert.ok(totalBytes < 3_500_000, `Generated GLB pack too large: ${totalBytes} bytes`);
+  assert.ok(totalBytes >= 800_000, 'Committed AI GLB pack looks unexpectedly tiny');
 });

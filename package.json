@@ -4,7 +4,7 @@
   "type": "module",
   "scripts": {
     "dev": "tsx server.ts",
-    "build": "node scripts/generate-pet-glbs.mjs && vite build",
+    "build": "vite build",
     "start": "node server.ts",
     "lint": "tsc --noEmit",
     "logo": "python3 scripts/update_logo.py",

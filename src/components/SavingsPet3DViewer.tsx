@@ -2,6 +2,7 @@ import React, { useEffect, useRef, useState } from 'react';
 import * as THREE from 'three';
 import { GLTFLoader, type GLTF } from 'three/examples/jsm/loaders/GLTFLoader.js';
 import { OrbitControls } from 'three/examples/jsm/controls/OrbitControls.js';
+import { RoomEnvironment } from 'three/examples/jsm/environments/RoomEnvironment.js';
 import { SavingsPetSpecies } from '../types';
 import { PetMood, PetStageId, getPetStagesForSpecies } from '../services/petEngine';
 import { getCustomPetModel } from '../services/petCustomModelStore';
@@ -20,7 +21,7 @@ interface SavingsPet3DViewerProps {
 
 function disposeObject3D(root: THREE.Object3D): void {
   root.traverse(obj => {
-    if (obj instanceof THREE.Mesh) {
+    if (obj instanceof THREE.Mesh || obj instanceof THREE.Points) {
       obj.geometry?.dispose();
       const mats = Array.isArray(obj.material) ? obj.material : [obj.material];
       for (const m of mats) {
@@ -46,6 +47,27 @@ function canCreateWebGLContext(): boolean {
     return Boolean(gl);
   } catch {
     return false;
+  }
+}
+
+function createSoftGlowSpriteTexture(): THREE.CanvasTexture | null {
+  try {
+    const c = document.createElement('canvas');
+    c.width = 64;
+    c.height = 64;
+    const ctx = c.getContext('2d');
+    if (!ctx) return null;
+    const grad = ctx.createRadialGradient(32, 32, 2, 32, 32, 30);
+    grad.addColorStop(0, 'rgba(255,255,255,1)');
+    grad.addColorStop(0.35, 'rgba(255,248,225,0.85)');
+    grad.addColorStop(1, 'rgba(255,248,225,0)');
+    ctx.fillStyle = grad;
+    ctx.fillRect(0, 0, 64, 64);
+    const tex = new THREE.CanvasTexture(c);
+    tex.colorSpace = THREE.SRGBColorSpace;
+    return tex;
+  } catch {
+    return null;
   }
 }
 
@@ -81,7 +103,6 @@ export const SavingsPet3DViewer: React.FC<SavingsPet3DViewerProps> = ({
   const isEcstatic = mood === 'ecstatic';
   const isSleeping = mood === 'sleeping';
 
-  // Trigger joyful Happy animation whenever bouncing flips true
   useEffect(() => {
     if (bouncing && !prevBouncingRef.current) {
       triggerHappyRef.current?.();
@@ -89,7 +110,6 @@ export const SavingsPet3DViewer: React.FC<SavingsPet3DViewerProps> = ({
     prevBouncingRef.current = bouncing;
   }, [bouncing]);
 
-  // Main Three.js stage lifecycle (re-runs on species/stage/customModelRevision change)
   useEffect(() => {
     const container = containerRef.current;
     const canvas = canvasRef.current;
@@ -122,7 +142,7 @@ export const SavingsPet3DViewer: React.FC<SavingsPet3DViewerProps> = ({
 
     renderer.outputColorSpace = THREE.SRGBColorSpace;
     renderer.toneMapping = THREE.ACESFilmicToneMapping;
-    renderer.toneMappingExposure = 1.08;
+    renderer.toneMappingExposure = 1.15;
     renderer.setClearColor(0x000000, 0);
     renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 2));
 
@@ -131,21 +151,29 @@ export const SavingsPet3DViewer: React.FC<SavingsPet3DViewerProps> = ({
     renderer.setSize(initW, initH, false);
 
     const scene = new THREE.Scene();
-    const camera = new THREE.PerspectiveCamera(34, initW / initH, 0.1, 40);
-    camera.position.set(0.55, 0.42, 3.35);
+
+    // AAA PBR image-based lighting (RoomEnvironment)
+    const pmrem = new THREE.PMREMGenerator(renderer);
+    const roomEnv = new RoomEnvironment();
+    const envRT = pmrem.fromScene(roomEnv, 0.04);
+    scene.environment = envRT.texture;
+    roomEnv.dispose();
+
+    const camera = new THREE.PerspectiveCamera(32, initW / initH, 0.1, 40);
+    camera.position.set(0.32, 0.36, 3.25);
 
     const controls = new OrbitControls(camera, canvas);
     controls.enableDamping = true;
     controls.dampingFactor = 0.08;
     controls.enablePan = false;
     controls.enableZoom = true;
-    controls.minDistance = 2.0;
+    controls.minDistance = 1.9;
     controls.maxDistance = 5.4;
-    controls.minPolarAngle = 0.34;
+    controls.minPolarAngle = 0.3;
     controls.maxPolarAngle = Math.PI * 0.62;
-    controls.target.set(0, 0, 0);
+    controls.target.set(0, 0.02, 0);
     controls.autoRotate = true;
-    controls.autoRotateSpeed = 0.72;
+    controls.autoRotateSpeed = 0.68;
     controls.update();
 
     let userInteracting = false;
@@ -170,27 +198,94 @@ export const SavingsPet3DViewer: React.FC<SavingsPet3DViewerProps> = ({
     controls.addEventListener('start', handleControlStart);
     controls.addEventListener('end', handleControlEnd);
 
-    // Modern Shuimo Studio Lighting
-    const hemiLight = new THREE.HemisphereLight(0xfdfaf3, 0x3b4859, 1.38);
+    // Modern Shuimo Studio Lighting paired with RoomEnvironment IBL
+    const hemiLight = new THREE.HemisphereLight(0xfdfaf3, 0x3b4859, 1.12);
     scene.add(hemiLight);
 
-    const keyLight = new THREE.DirectionalLight(0xfff4e0, 2.25);
+    const keyLight = new THREE.DirectionalLight(0xfff4e0, 1.95);
     keyLight.position.set(3.2, 4.6, 4.2);
     scene.add(keyLight);
 
-    const rimLight = new THREE.DirectionalLight(isFox ? 0xffb7c9 : 0x7ad6f5, isFox ? 1.55 : 1.68);
+    const rimLight = new THREE.DirectionalLight(isFox ? 0xffb7c9 : 0x7ad6f5, isFox ? 1.45 : 1.55);
     rimLight.position.set(-3.2, 2.4, -3.5);
     scene.add(rimLight);
 
-    const backGoldFill = new THREE.DirectionalLight(0xfde68a, 0.72);
+    const backGoldFill = new THREE.DirectionalLight(0xfde68a, 0.65);
     backGoldFill.position.set(2.5, 0.9, -2.6);
     scene.add(backGoldFill);
 
-    const catchLight = new THREE.PointLight(0xfffdf8, 1.15, 10);
-    catchLight.position.set(0.6, 1.3, 3.0);
-    scene.add(catchLight);
+    // Subtle translucent floating lotus/jade ring beneath the pet
+    const ringGroup = new THREE.Group();
+    const ringGeo = new THREE.TorusGeometry(0.76, 0.014, 10, 64);
+    const ringMat = new THREE.MeshBasicMaterial({
+      color: isFox ? 0xf6b3c2 : 0x86d5e8,
+      transparent: true,
+      opacity: 0.48,
+      depthWrite: false,
+    });
+    const ringMesh = new THREE.Mesh(ringGeo, ringMat);
+    ringMesh.rotation.x = Math.PI / 2;
+    ringGroup.add(ringMesh);
 
-    // Pivot holds the loaded GLTF scene for procedural mood modulation & fallback hop
+    const outerRingGeo = new THREE.TorusGeometry(0.94, 0.008, 8, 64);
+    const outerRingMat = new THREE.MeshBasicMaterial({
+      color: 0xd4a853,
+      transparent: true,
+      opacity: 0.36,
+      depthWrite: false,
+    });
+    const outerRingMesh = new THREE.Mesh(outerRingGeo, outerRingMat);
+    outerRingMesh.rotation.x = Math.PI / 2;
+    ringGroup.add(outerRingMesh);
+    ringGroup.position.set(0, -0.78, 0);
+    scene.add(ringGroup);
+
+    // 3D orbiting spirit motes (sakura/gold for Cửu Vĩ, azure-jade/gold for Bạch Long)
+    const moteCount = 26;
+    const motePositions = new Float32Array(moteCount * 3);
+    const moteColors = new Float32Array(moteCount * 3);
+    const moteAngles = new Float32Array(moteCount);
+    const moteRadii = new Float32Array(moteCount);
+    const moteHeights = new Float32Array(moteCount);
+    const moteSpeeds = new Float32Array(moteCount);
+    const cA = new THREE.Color(isFox ? '#f7b2c4' : '#7ad6f5');
+    const cB = new THREE.Color('#e6c26b');
+    const cC = new THREE.Color(isFox ? '#ffe3ec' : '#52a392');
+
+    for (let i = 0; i < moteCount; i++) {
+      const a = (i / moteCount) * Math.PI * 2 + (i % 3) * 0.23;
+      const r = 0.85 + (i % 5) * 0.14;
+      const h = -0.58 + (i % 7) * 0.22;
+      moteAngles[i] = a;
+      moteRadii[i] = r;
+      moteHeights[i] = h;
+      moteSpeeds[i] = 0.28 + (i % 4) * 0.1;
+      motePositions[i * 3] = Math.cos(a) * r;
+      motePositions[i * 3 + 1] = h;
+      motePositions[i * 3 + 2] = Math.sin(a) * r;
+      const mc = i % 3 === 0 ? cB : i % 3 === 1 ? cA : cC;
+      moteColors[i * 3] = mc.r;
+      moteColors[i * 3 + 1] = mc.g;
+      moteColors[i * 3 + 2] = mc.b;
+    }
+
+    const moteGeo = new THREE.BufferGeometry();
+    moteGeo.setAttribute('position', new THREE.BufferAttribute(motePositions, 3));
+    moteGeo.setAttribute('color', new THREE.BufferAttribute(moteColors, 3));
+    const moteTex = createSoftGlowSpriteTexture();
+    const moteMat = new THREE.PointsMaterial({
+      size: 0.085,
+      map: moteTex || undefined,
+      vertexColors: true,
+      transparent: true,
+      opacity: 0.85,
+      depthWrite: false,
+      blending: THREE.AdditiveBlending,
+    });
+    const motePoints = new THREE.Points(moteGeo, moteMat);
+    scene.add(motePoints);
+
+    // Pivot holds the loaded GLTF scene for procedural living motion & tap impulse
     const pivot = new THREE.Group();
     scene.add(pivot);
 
@@ -239,7 +334,44 @@ export const SavingsPet3DViewer: React.FC<SavingsPet3DViewerProps> = ({
 
       const modelRoot = gltf.scene;
 
-      // Auto-center & auto-scale ANY .glb cleanly into the camera frustum
+      // Ensure smooth normals & rich Shuimo PBR material for vertex-colored AI .glb models (e.g. InstantMesh)
+      modelRoot.traverse(obj => {
+        if (!(obj instanceof THREE.Mesh)) return;
+        const geo = obj.geometry;
+        if (!geo) return;
+
+        if (!geo.attributes.normal) {
+          geo.computeVertexNormals();
+        }
+
+        const hasColor = Boolean(geo.attributes.color);
+        if (hasColor) {
+          const origMats = Array.isArray(obj.material) ? obj.material : [obj.material];
+          const hasTexture = origMats.some(m => Boolean((m as THREE.MeshStandardMaterial | undefined)?.map));
+          if (!hasTexture) {
+            for (const oldM of origMats) {
+              oldM?.dispose();
+            }
+            obj.material = new THREE.MeshStandardMaterial({
+              color: 0xffffff,
+              vertexColors: true,
+              roughness: 0.56,
+              metalness: 0.04,
+              envMapIntensity: 0.92,
+              side: THREE.DoubleSide,
+            });
+          } else {
+            for (const m of origMats) {
+              if (m instanceof THREE.MeshStandardMaterial) {
+                m.vertexColors = true;
+                m.needsUpdate = true;
+              }
+            }
+          }
+        }
+      });
+
+      // Auto-fit Box3 to fill ~76% of stage height, centered with slight heroic tilt
       const box = new THREE.Box3().setFromObject(modelRoot);
       if (!box.isEmpty()) {
         const size = new THREE.Vector3();
@@ -247,13 +379,14 @@ export const SavingsPet3DViewer: React.FC<SavingsPet3DViewerProps> = ({
         box.getSize(size);
         box.getCenter(center);
         const maxDim = Math.max(size.x, size.y, size.z, 0.001);
-        const scale = 1.92 / maxDim;
-        modelRoot.scale.setScalar(scale);
+        const fitScale = 1.62 / maxDim;
+        modelRoot.scale.setScalar(fitScale);
         modelRoot.position.set(
-          -center.x * scale,
-          -center.y * scale - 0.03,
-          -center.z * scale
+          -center.x * fitScale,
+          -center.y * fitScale + 0.02,
+          -center.z * fitScale
         );
+        modelRoot.rotation.y = -0.14;
       }
 
       pivot.add(modelRoot);
@@ -310,7 +443,6 @@ export const SavingsPet3DViewer: React.FC<SavingsPet3DViewerProps> = ({
       );
     };
 
-    // Load custom IndexedDB .glb override if present, otherwise built-in stageDef.modelSrc
     void (async () => {
       try {
         const custom = await getCustomPetModel(species, stageDef.id);
@@ -334,7 +466,6 @@ export const SavingsPet3DViewer: React.FC<SavingsPet3DViewerProps> = ({
       }
     })();
 
-    // ResizeObserver for crisp responsive DPR canvas
     const resizeObserver = new ResizeObserver(entries => {
       if (disposed) return;
       for (const entry of entries) {
@@ -348,7 +479,6 @@ export const SavingsPet3DViewer: React.FC<SavingsPet3DViewerProps> = ({
     });
     resizeObserver.observe(container);
 
-    // Handle WebGL context loss smoothly
     const handleContextLost = (e: Event) => {
       e.preventDefault();
       if (!disposed) {
@@ -358,7 +488,6 @@ export const SavingsPet3DViewer: React.FC<SavingsPet3DViewerProps> = ({
     };
     canvas.addEventListener('webglcontextlost', handleContextLost, false);
 
-    // Pause animation loop when document is hidden
     let isHidden = typeof document !== 'undefined' ? document.hidden : false;
     let rafId: number | null = null;
     let lastTime = performance.now();
@@ -378,51 +507,68 @@ export const SavingsPet3DViewer: React.FC<SavingsPet3DViewerProps> = ({
 
       if (curMood === 'starving') {
         timeScale = 0.72;
-        renderer.toneMappingExposure = 0.84;
+        renderer.toneMappingExposure = 0.88;
         rimLight.color.setHex(0x94a3b8);
         rimLight.intensity = 1.0;
-        keyLight.intensity = 1.65;
-        controls.autoRotateSpeed = 0.35;
+        keyLight.intensity = 1.5;
+        controls.autoRotateSpeed = 0.3;
         pivot.position.x = Math.sin(totalTime * 28) * 0.018;
       } else if (curMood === 'hungry') {
         timeScale = 0.88;
-        renderer.toneMappingExposure = 0.96;
+        renderer.toneMappingExposure = 1.0;
         rimLight.color.setHex(isFox ? 0xf2a6b7 : 0x7ab8d9);
         rimLight.intensity = 1.25;
-        keyLight.intensity = 1.95;
-        controls.autoRotateSpeed = 0.52;
+        keyLight.intensity = 1.78;
+        controls.autoRotateSpeed = 0.5;
         pivot.position.x = 0;
       } else if (curMood === 'sleeping') {
         timeScale = 0.45;
-        renderer.toneMappingExposure = 0.78;
+        renderer.toneMappingExposure = 0.82;
         rimLight.color.setHex(0xa5b4fc);
-        rimLight.intensity = 1.3;
-        keyLight.intensity = 1.35;
-        controls.autoRotateSpeed = 0.25;
+        rimLight.intensity = 1.25;
+        keyLight.intensity = 1.25;
+        controls.autoRotateSpeed = 0.24;
         pivot.position.x = 0;
       } else if (curMood === 'ecstatic') {
-        timeScale = 1.26;
+        timeScale = 1.28;
         const pulse = Math.sin(totalTime * 3.8) * 0.14;
-        renderer.toneMappingExposure = 1.18 + pulse * 0.45;
+        renderer.toneMappingExposure = 1.25 + pulse * 0.45;
         rimLight.color.setHex(0xfde68a);
-        rimLight.intensity = 1.95 + pulse;
-        keyLight.intensity = 2.45;
-        controls.autoRotateSpeed = 1.25;
+        rimLight.intensity = 1.9 + pulse;
+        keyLight.intensity = 2.25;
+        controls.autoRotateSpeed = 1.15;
         pivot.position.x = 0;
       } else {
         timeScale = 1.0;
-        renderer.toneMappingExposure = 1.08;
+        renderer.toneMappingExposure = 1.15;
         rimLight.color.setHex(isFox ? 0xffb7c9 : 0x7ad6f5);
-        rimLight.intensity = isFox ? 1.55 : 1.68;
-        keyLight.intensity = 2.25;
-        controls.autoRotateSpeed = 0.72;
+        rimLight.intensity = isFox ? 1.45 : 1.55;
+        keyLight.intensity = 1.95;
+        controls.autoRotateSpeed = 0.68;
         pivot.position.x = 0;
       }
 
-      // Procedural fallback hop when a custom user .glb has no embedded "Happy" clip
+      // Orbit spirit motes & gently pulse lotus ring
+      const posAttr = moteGeo.getAttribute('position') as THREE.BufferAttribute;
+      for (let i = 0; i < moteCount; i++) {
+        const ang = moteAngles[i] + totalTime * moteSpeeds[i] * timeScale;
+        const rad = moteRadii[i] + Math.sin(totalTime * 1.4 + i) * 0.05;
+        posAttr.setXYZ(
+          i,
+          Math.cos(ang) * rad,
+          moteHeights[i] + Math.sin(totalTime * 1.8 + i * 0.9) * 0.09,
+          Math.sin(ang) * rad
+        );
+      }
+      posAttr.needsUpdate = true;
+      ringGroup.rotation.z = totalTime * 0.0;
+      outerRingMesh.rotation.z = totalTime * 0.22 * timeScale;
+      ringMat.opacity = curMood === 'ecstatic' ? 0.68 : curMood === 'starving' ? 0.22 : 0.44;
+
+      // Living procedural motion for AI .glb models without embedded clips + tap impulse
       if (proceduralHopElapsed >= 0) {
         proceduralHopElapsed += delta;
-        const u = proceduralHopElapsed / 0.7;
+        const u = proceduralHopElapsed / 0.72;
         if (u >= 1) {
           proceduralHopElapsed = -1;
           pivot.position.y = 0;
@@ -436,8 +582,11 @@ export const SavingsPet3DViewer: React.FC<SavingsPet3DViewerProps> = ({
           pivot.scale.set(1 - s * 0.5, 1 + s, 1 - s * 0.5);
         }
       } else if (!mixer && loadedScene) {
-        // Gentle idle float for static custom user .glb files without animation clips
-        pivot.position.y = Math.sin(totalTime * 2.0 * timeScale) * 0.045;
+        const floatY = Math.sin(totalTime * 2.1 * timeScale) * 0.045;
+        const breath = Math.sin(totalTime * 2.4 * timeScale) * 0.016;
+        pivot.position.y = floatY;
+        pivot.rotation.y = Math.sin(totalTime * 0.95 * timeScale) * 0.1;
+        pivot.scale.set(1 - breath * 0.35, 1 + breath, 1 - breath * 0.35);
       }
 
       mixer?.update(delta * timeScale);
@@ -492,12 +641,16 @@ export const SavingsPet3DViewer: React.FC<SavingsPet3DViewerProps> = ({
       if (loadedScene) {
         disposeObject3D(loadedScene);
       }
+      disposeObject3D(ringGroup);
+      disposeObject3D(motePoints);
+      moteTex?.dispose();
+      envRT.dispose();
+      pmrem.dispose();
       controls.dispose();
       renderer.dispose();
     };
   }, [species, stageDef.id, stageDef.modelSrc, isFox, customModelRevision]);
 
-  // Tap vs drag tracking so orbiting 360° doesn't fire a pet tap
   const pointerDownRef = useRef<{ x: number; y: number; t: number } | null>(null);
   const handlePointerDown = (e: React.PointerEvent<HTMLCanvasElement>) => {
     pointerDownRef.current = { x: e.clientX, y: e.clientY, t: Date.now() };
@@ -572,7 +725,6 @@ export const SavingsPet3DViewer: React.FC<SavingsPet3DViewerProps> = ({
         </span>
       )}
 
-      {/* Mood Overlay: Hungry / Starving Thought Cloud with Golden Baozi */}
       {isHungry && !bouncing && (
         <div
           className="absolute top-1 right-2 z-10 pointer-events-none flex items-center justify-center"
@@ -615,7 +767,6 @@ export const SavingsPet3DViewer: React.FC<SavingsPet3DViewerProps> = ({
         </div>
       )}
 
-      {/* Mood Overlay: Sleeping Calligraphy Zzz */}
       {isSleeping && (
         <span
           aria-hidden="true"
@@ -626,7 +777,6 @@ export const SavingsPet3DViewer: React.FC<SavingsPet3DViewerProps> = ({
         </span>
       )}
 
-      {/* Mood Overlay: Ecstatic Radiant Sparkles */}
       {isEcstatic && (
         <svg
           aria-hidden="true"

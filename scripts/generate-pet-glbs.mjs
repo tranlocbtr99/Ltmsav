@@ -1575,19 +1575,27 @@ function main() {
   const report = [];
 
   for (let lv = 1; lv <= 8; lv++) {
-    const foxRoot = buildFoxStage(lv);
-    const foxGlb = encodeGlb(foxRoot, animations);
     const foxFile = path.join(OUTPUT_DIR, `fox-lv${lv}.glb`);
-    fs.writeFileSync(foxFile, foxGlb);
-    totalBytes += foxGlb.length;
-    report.push(`fox-lv${lv}.glb: ${(foxGlb.length / 1024).toFixed(1)} KB`);
+    if (fs.existsSync(foxFile) && fs.statSync(foxFile).size > 0) {
+      report.push(`fox-lv${lv}.glb: skipped (already exists)`);
+    } else {
+      const foxRoot = buildFoxStage(lv);
+      const foxGlb = encodeGlb(foxRoot, animations);
+      fs.writeFileSync(foxFile, foxGlb);
+      totalBytes += foxGlb.length;
+      report.push(`fox-lv${lv}.glb: ${(foxGlb.length / 1024).toFixed(1)} KB`);
+    }
 
-    const dragonRoot = buildDragonStage(lv);
-    const dragonGlb = encodeGlb(dragonRoot, animations);
     const dragonFile = path.join(OUTPUT_DIR, `dragon-lv${lv}.glb`);
-    fs.writeFileSync(dragonFile, dragonGlb);
-    totalBytes += dragonGlb.length;
-    report.push(`dragon-lv${lv}.glb: ${(dragonGlb.length / 1024).toFixed(1)} KB`);
+    if (fs.existsSync(dragonFile) && fs.statSync(dragonFile).size > 0) {
+      report.push(`dragon-lv${lv}.glb: skipped (already exists)`);
+    } else {
+      const dragonRoot = buildDragonStage(lv);
+      const dragonGlb = encodeGlb(dragonRoot, animations);
+      fs.writeFileSync(dragonFile, dragonGlb);
+      totalBytes += dragonGlb.length;
+      report.push(`dragon-lv${lv}.glb: ${(dragonGlb.length / 1024).toFixed(1)} KB`);
+    }
   }
 
   console.log(`[generate-pet-glbs] Generated 16 models (${(totalBytes / 1024 / 1024).toFixed(2)} MB total):`);

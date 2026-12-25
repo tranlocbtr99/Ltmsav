@@ -7,6 +7,16 @@ export interface ChangelogEntry {
 
 export const APP_CHANGELOG: ChangelogEntry[] = [
   {
+    version: '1.0.0.7',
+    date: '2026-12-25',
+    title: 'Linh Thú 3D AI Thực Thụ (UV-Textured .glb) & Ánh Sáng PBR Studio',
+    highlights: [
+      'Nâng cấp toàn bộ 16 mô hình Linh thú 3D (.glb) được dựng trực tiếp bằng AI 3D từ bộ tranh Thủy Mặc Cửu Vĩ & Bạch Long với độ chi tiết và màu sắc sát bản 2D nhất.',
+      'Tích hợp ánh sáng môi trường PBR IBL (RoomEnvironment), chuyển động lơ lửng/hô hấp tự nhiên, hạt linh khí 3D quay quanh và vòng sen ngọc phát sáng.',
+      'Sửa triệt để lỗi cắt chữ tab "Chuyển" trên hộp thoại Thêm/Sửa giao dịch ở màn hình 390px.',
+    ],
+  },
+  {
     version: '1.0.0.6',
     date: '2026-12-25',
     title: 'Thủy Mặc Hiện Đại (Modern Shuimo) & Linh Thú 3D (.glb) 16 Cấp',

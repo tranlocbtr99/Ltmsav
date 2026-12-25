@@ -192,7 +192,7 @@ try {
   // Light mode interactive flow checks
   await page.evaluate(() => document.documentElement.classList.remove('dark'));
 
-  // 0. Capture AddTransactionModal (v1006_modal-add-tx.png)
+  // 0. Capture AddTransactionModal (v1007_modal-add-tx.png)
   await nav.getByRole('button', { name: /Trang chủ/ }).click();
   await page.waitForTimeout(250);
   await page.getByRole('button', { name: 'Ghi nhanh' }).first().click();
@@ -200,6 +200,7 @@ try {
   const addTxOverflow = await page.evaluate(() => document.documentElement.scrollWidth > window.innerWidth + 1);
   assert.ok(!addTxOverflow, 'Horizontal overflow on AddTransactionModal');
   await page.screenshot({ animations: 'disabled', path: 'ui-proof/v1006_modal-add-tx.png' });
+  await page.screenshot({ animations: 'disabled', path: 'ui-proof/v1007_modal-add-tx.png' });
   await page.keyboard.press('Escape');
   await page.waitForTimeout(250);
   // Fallback close button if Escape didn't close the sheet
@@ -282,10 +283,15 @@ try {
   await evoStrip.waitFor();
   assert.equal(await evoStrip.locator('button').count(), 8, 'Expected 8 evolution stage buttons');
 
-  const verify3DCanvas = async (label) => {
+  const verify3DCanvas = async (label, settleMs = 6000) => {
     const canvas = page.locator('.sm-pet-3d-wrap canvas, canvas.sm-pet-3d-canvas').first();
-    await canvas.waitFor({ state: 'visible', timeout: 15000 });
-    await page.waitForTimeout(1600);
+    await canvas.waitFor({ state: 'visible', timeout: 20000 });
+    // Wait until any loading indicator inside .sm-pet-3d-wrap clears (up to 15s)
+    const loadingEl = page.locator('.sm-pet-3d-wrap').getByText(/Đang tải|Loading/i);
+    if (await loadingEl.count().catch(() => 0)) {
+      await loadingEl.first().waitFor({ state: 'hidden', timeout: 15000 }).catch(() => {});
+    }
+    await page.waitForTimeout(settleMs);
     await page.evaluate(() => new Promise(r => requestAnimationFrame(() => requestAnimationFrame(() => r()))));
     const box = await canvas.boundingBox();
     assert.ok(box && box.width >= 100 && box.height >= 100, `Expected non-zero 3D WebGL canvas for ${label}, got ${JSON.stringify(box)}`);
@@ -301,13 +307,15 @@ try {
     console.log(`3D canvas verified for ${label}: ${Math.round(box.width)}x${Math.round(box.height)}`);
   };
 
-  await verify3DCanvas('Cửu Vĩ (fox)');
+  await verify3DCanvas('Cửu Vĩ (fox)', 6000);
   await page.screenshot({ animations: 'disabled', path: 'ui-proof/v1006_pet-3d-fox.png' });
+  await page.screenshot({ animations: 'disabled', path: 'ui-proof/v1007_pet-3d-fox.png' });
   await page.screenshot({ animations: 'disabled', path: 'ui-proof/v7/pet-cuuvi-light.png' });
 
-  // Preview Lv.8 Cửu Vĩ Thần
+  // Preview Lv.8 Cửu Vĩ Thần in 3D
   await evoStrip.getByRole('button', { name: /Lv\.8/ }).click();
-  await page.waitForTimeout(1200);
+  await verify3DCanvas('Cửu Vĩ Thần (fox-lv8)', 6000);
+  await page.screenshot({ animations: 'disabled', path: 'ui-proof/v1007_pet-3d-fox-lv8.png' });
   await page.screenshot({ animations: 'disabled', path: 'ui-proof/v7/pet-evo-preview.png' });
 
   // Switch to Bạch Long & capture 3D stage (Dark mode)
@@ -316,8 +324,9 @@ try {
   await page.getByRole('button', { name: 'Lưu cài đặt linh thú' }).click();
   await page.waitForTimeout(400);
   await page.evaluate(() => document.documentElement.classList.add('dark'));
-  await verify3DCanvas('Bạch Long (dragon)');
+  await verify3DCanvas('Bạch Long (dragon)', 6000);
   await page.screenshot({ animations: 'disabled', path: 'ui-proof/v1006_pet-3d-dragon.png' });
+  await page.screenshot({ animations: 'disabled', path: 'ui-proof/v1007_pet-3d-dragon.png' });
   await page.screenshot({ animations: 'disabled', path: 'ui-proof/v7/pet-bachlong-dark.png' });
   await page.evaluate(() => document.documentElement.classList.remove('dark'));
   await page.getByRole('button', { name: /\+20k|\+20\.000/i }).first().click();

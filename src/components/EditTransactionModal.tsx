@@ -208,10 +208,11 @@ export const EditTransactionModal: React.FC<EditTransactionModalProps> = ({
             ariaLabel={t('transactionType')}
             value={type}
             onChange={handleTypeChange}
+            className="[&_.lg-tab]:!px-1 [&_.lg-tab]:!text-[12px]"
             options={[
               { value: 'expense', label: t('expense') },
               { value: 'income', label: t('income') },
-              { value: 'transfer', label: t('transfer') === 'Chuyển khoản' ? 'Chuyển' : t('transfer') },
+              { value: 'transfer', label: /^Chuyển\s+/i.test(t('transfer')) ? 'Chuyển' : t('transfer') },
               { value: 'lend', label: t('loan') },
             ]}
           />
