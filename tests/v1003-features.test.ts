@@ -6,7 +6,6 @@ import {
   applyPetFeed,
   computePetStatus,
 } from '../src/services/petEngine.ts';
-import { compareSemver } from '../src/services/updateManager.ts';
 import { APP_CHANGELOG } from '../src/data/changelog.ts';
 
 class MemoryStorage {
@@ -88,7 +87,10 @@ test('storage.feedSavingsPet deposits into savings goal and round-trips through 
   assert.equal(storage.getSavingsPet().totalFedVnd, 30_000);
 });
 
-test('OTA compareSemver handles 4-segment versions and APP_CHANGELOG includes 1.0.0.3', () => {
+test('OTA compareSemver handles 4-segment versions and APP_CHANGELOG includes 1.0.0.3', async () => {
+  const memory = new MemoryStorage();
+  Object.defineProperty(globalThis, 'localStorage', { value: memory, configurable: true });
+  const { compareSemver } = await import('../src/services/updateManager.ts?ota=' + crypto.randomUUID());
   assert.equal(compareSemver('1.0.0.3', '1.0.0.2'), 1);
   assert.equal(compareSemver('v1.0.0.2', '1.0.0.2'), 0);
   assert.equal(compareSemver('1.0.0.1', '1.0.0.2'), -1);
