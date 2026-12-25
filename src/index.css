@@ -32,13 +32,13 @@
   }
 
   html.dark, html.dark body, html.dark #root {
-    background-color: #090d16 !important;
-    color: #f8fafc !important;
+    background-color: var(--bg, #07090f);
+    color: var(--fg, #f5f7fb);
   }
 
   html:not(.dark), html:not(.dark) body, html:not(.dark) #root {
-    background-color: #f7f9fc !important;
-    color: #0f172a !important;
+    background-color: var(--bg, #eef2f9);
+    color: var(--fg, #0b101b);
   }
 }
 
@@ -61,48 +61,32 @@
 /* Glassmorphism & Apple-inspired Liquid Glass helpers with full Light & Dark mode support */
 @layer components {
   .glass-panel {
-    background: linear-gradient(180deg, rgba(255,255,255,0.98) 0%, rgba(248,250,252,0.95) 100%);
-    backdrop-filter: blur(18px) saturate(1.08);
-    -webkit-backdrop-filter: blur(18px) saturate(1.08);
+    background: linear-gradient(180deg, rgba(255,255,255,0.96) 0%, rgba(248,250,252,0.94) 100%);
+    backdrop-filter: blur(12px);
+    -webkit-backdrop-filter: blur(12px);
     border: 1px solid rgba(203, 213, 225, 0.8);
     box-shadow: 0 10px 40px -20px rgba(15, 23, 42, 0.6);
   }
 
   html.dark .glass-panel {
-    background: linear-gradient(180deg, rgba(15,23,42,0.98) 0%, rgba(9,13,22,0.96) 100%);
-    backdrop-filter: blur(18px) saturate(1.08);
-    -webkit-backdrop-filter: blur(18px) saturate(1.08);
+    background: linear-gradient(180deg, rgba(15,23,42,0.96) 0%, rgba(9,13,22,0.94) 100%);
+    backdrop-filter: blur(12px);
+    -webkit-backdrop-filter: blur(12px);
     border: 1px solid rgba(255, 255, 255, 0.08);
     box-shadow: 0 20px 60px -30px rgba(16, 185, 129, 0.25);
   }
 
-  .glass-card {
-    background: linear-gradient(180deg, #ffffff 0%, #f8fafc 100%);
-    border: 1px solid rgba(203, 213, 225, 0.9);
-    box-shadow: 0 30px 60px -40px rgba(15, 23, 42, 0.9);
-  }
-
-  html.dark .glass-card {
-    background: linear-gradient(180deg, rgba(30, 41, 59, 0.9) 0%, rgba(15, 23, 42, 0.88) 100%);
-    border: 1px solid rgba(255, 255, 255, 0.08);
-    box-shadow: 0 40px 80px -50px rgba(16, 185, 129, 0.25);
-  }
-
-  /* Liquid Glass — Apple iOS Specular Surface */
+  /* Liquid Glass — GPU-friendly specular surface (avoids AdrenoVK pipeline thrash) */
   .liquid-glass {
-    background: linear-gradient(135deg, rgba(255, 255, 255, 0.75) 0%, rgba(255, 255, 255, 0.45) 100%);
-    backdrop-filter: blur(28px) saturate(190%);
-    -webkit-backdrop-filter: blur(28px) saturate(190%);
-    border: 1px solid rgba(255, 255, 255, 0.55);
-    box-shadow: inset 0 1.5px 1.5px 0 rgba(255, 255, 255, 0.6), 0 12px 36px -8px rgba(15, 23, 42, 0.12);
+    background: linear-gradient(135deg, rgba(255, 255, 255, 0.94) 0%, rgba(248, 250, 252, 0.88) 100%);
+    border: 1px solid rgba(255, 255, 255, 0.72);
+    box-shadow: inset 0 1.5px 1.5px 0 rgba(255, 255, 255, 0.7), 0 12px 32px -12px rgba(15, 23, 42, 0.14);
   }
 
   html.dark .liquid-glass {
-    background: linear-gradient(135deg, rgba(30, 41, 59, 0.7) 0%, rgba(15, 23, 42, 0.55) 100%);
-    backdrop-filter: blur(28px) saturate(190%);
-    -webkit-backdrop-filter: blur(28px) saturate(190%);
+    background: linear-gradient(135deg, rgba(30, 41, 59, 0.92) 0%, rgba(15, 23, 42, 0.88) 100%);
     border: 1px solid rgba(255, 255, 255, 0.12);
-    box-shadow: inset 0 1.5px 1.5px 0 rgba(255, 255, 255, 0.18), 0 16px 40px -10px rgba(0, 0, 0, 0.4);
+    box-shadow: inset 0 1.5px 1.5px 0 rgba(255, 255, 255, 0.14), 0 16px 36px -14px rgba(0, 0, 0, 0.45);
   }
 
   .liquid-card {
@@ -114,11 +98,9 @@
   }
 
   .liquid-pill {
-    background: linear-gradient(135deg, rgba(255, 255, 255, 0.8) 0%, rgba(241, 245, 249, 0.6) 100%);
-    backdrop-filter: blur(16px);
-    -webkit-backdrop-filter: blur(16px);
-    border: 1px solid rgba(255, 255, 255, 0.6);
-    box-shadow: inset 0 1px 1px 0 rgba(255, 255, 255, 0.7), 0 4px 12px -2px rgba(15, 23, 42, 0.06);
+    background: linear-gradient(135deg, rgba(255, 255, 255, 0.94) 0%, rgba(241, 245, 249, 0.88) 100%);
+    border: 1px solid rgba(255, 255, 255, 0.7);
+    box-shadow: inset 0 1px 1px 0 rgba(255, 255, 255, 0.75), 0 4px 12px -2px rgba(15, 23, 42, 0.06);
     transition: all 0.2s cubic-bezier(0.34, 1.56, 0.64, 1);
   }
   .liquid-pill:active {
@@ -252,34 +234,36 @@
 /* Transaction sheets: one surface in each theme; no light gradient leaks in dark mode. */
 :root { color-scheme: light; }
 html.dark { color-scheme: dark; }
-.transaction-dialog {
-  background: #f8fafc;
-  color: #0f172a;
-  box-shadow: 0 24px 80px rgba(15,23,42,.22);
-}
-html.dark .transaction-dialog {
-  background: linear-gradient(160deg,#172338 0%,#101827 65%,#0f172a 100%);
-  color: #f1f5f9;
-  border-color: #334155;
-  box-shadow: 0 24px 80px rgba(0,0,0,.6);
-}
-.transaction-dialog button { min-height: 44px; }
-.transaction-dialog input, .transaction-dialog select, .transaction-dialog textarea, .form-control {
-  color: #0f172a;
-  background-color: #ffffff;
-  border: 1px solid #cbd5e1;
-}
-html.dark .transaction-dialog input, html.dark .transaction-dialog select,
-html.dark .transaction-dialog textarea, html.dark .form-control {
-  color: #f1f5f9;
-  background-color: #0b1220;
-  border-color: #475569;
-}
-.transaction-dialog input::placeholder, .form-control::placeholder { color: #64748b; }
-html.dark .transaction-dialog input::placeholder, html.dark .form-control::placeholder { color: #94a3b8; }
-.form-control:focus { outline: 2px solid #38bdf8; outline-offset: 1px; }
+@layer components {
+  .transaction-dialog {
+    background: var(--bg, #eef2f9);
+    color: var(--fg, #0b101b);
+    box-shadow: 0 24px 80px rgba(15,23,42,.22);
+  }
+  html.dark .transaction-dialog {
+    background: linear-gradient(160deg,#172338 0%,#101827 65%,#0f172a 100%);
+    color: #f1f5f9;
+    border-color: #334155;
+    box-shadow: 0 24px 80px rgba(0,0,0,.6);
+  }
+  .transaction-dialog .dialog-footer button { min-height: 44px; }
+  .transaction-dialog input:not(.border-0):not(.lg-amount-hero):not(.bg-transparent), .transaction-dialog select, .transaction-dialog textarea, .form-control {
+    color: #0f172a;
+    background-color: #ffffff;
+    border: 1px solid #cbd5e1;
+  }
+  html.dark .transaction-dialog input:not(.border-0):not(.lg-amount-hero):not(.bg-transparent), html.dark .transaction-dialog select,
+  html.dark .transaction-dialog textarea, html.dark .form-control {
+    color: #f1f5f9;
+    background-color: #0b1220;
+    border-color: #475569;
+  }
+  .transaction-dialog input::placeholder, .form-control::placeholder { color: #64748b; }
+  html.dark .transaction-dialog input::placeholder, html.dark .form-control::placeholder { color: #94a3b8; }
+  .form-control:focus { outline: 2px solid #38bdf8; outline-offset: 1px; }
 
-.transaction-dialog input:focus, .transaction-dialog select:focus, .transaction-dialog textarea:focus { outline: 2px solid #38bdf8; outline-offset: 1px; }
+  .transaction-dialog input:not(.border-0):not(.lg-amount-hero):not(.bg-transparent):focus, .transaction-dialog select:focus, .transaction-dialog textarea:focus { outline: 2px solid #38bdf8; outline-offset: 1px; }
+}
 
 /* Liquid Finance 2.0 — opaque content, glass on floating chrome only. */
 :root {
@@ -290,16 +274,6 @@ html.dark .transaction-dialog input::placeholder, html.dark .form-control::place
 html.dark {
   --bg-main: #091321; --bg-card: #142236; --border-card: #30435d;
   --text-main: #f3f7ff; --text-muted: #b5c3d8;
-}
-html body, html #root, html.dark body, html.dark #root,
-html:not(.dark), html.dark {
-  background: var(--bg-main) !important;
-  color: var(--text-main) !important;
-}
-.glass-card, html.dark .glass-card {
-  background: var(--bg-card); border: 1px solid var(--border-card);
-  border-radius: 20px; box-shadow: 0 2px 8px rgb(10 40 80 / .025);
-  backdrop-filter: none; -webkit-backdrop-filter: none;
 }
 .glass-panel, html.dark .glass-panel {
   background: color-mix(in srgb, var(--bg-card) 94%, transparent);
@@ -354,14 +328,15 @@ html.dark .metric-expense { color: #ff8ca6; background: #382333; border-color: r
 .transaction-row:focus-visible, button:focus-visible { outline: 2px solid #1677ff; outline-offset: 2px; }
 .transaction-row .transaction-copy { flex: 1; min-width: 0; }
 .transaction-row .transaction-amount { white-space: nowrap; word-break: keep-all; text-align: right; font-variant-numeric: tabular-nums; flex-shrink: 0; font-weight: 750; }
-.finance-screen button, .transaction-dialog button { min-height: 48px; }
-.finance-screen input, .finance-screen select, .transaction-dialog input, .transaction-dialog select { min-height: 48px; }
-.transaction-overlay { padding: 0; align-items: stretch; }
-.transaction-dialog { width: 100%; height: 100dvh; max-height: 100dvh; max-width: none; border-radius: 0; padding-top: env(safe-area-inset-top,0px); background: var(--bg-main); }
-html.dark .transaction-dialog { background: var(--bg-main); }
-.transaction-dialog input[inputmode="numeric"] { font-variant-numeric: tabular-nums; }
-.transaction-dialog .amount-input { font-size: 32px; min-height: 84px; text-align: center; font-weight: 750; }
-.transaction-dialog .dialog-footer { padding-bottom: max(16px,env(safe-area-inset-bottom,0px)); }
+.finance-screen button { min-height: 48px; }
+.finance-screen input, .finance-screen select, .transaction-dialog input, .transaction-dialog select { min-height: 44px; }
+@layer components {
+  .transaction-overlay { padding: 0; align-items: stretch; }
+  .transaction-overlay .transaction-dialog { width: 100%; height: 100dvh; max-height: 100dvh; max-width: none; border-radius: 0; padding-top: env(safe-area-inset-top,0px); }
+  .transaction-dialog input[inputmode="numeric"] { font-variant-numeric: tabular-nums; }
+  .transaction-dialog .amount-input { font-size: 32px; min-height: 76px; text-align: center; font-weight: 750; }
+  .transaction-dialog .dialog-footer { padding-bottom: max(16px,env(safe-area-inset-bottom,0px)); }
+}
 .settings-groups { background: var(--bg-card); border: 1px solid var(--border-card); border-radius: 20px; overflow: hidden; }
 .settings-groups > .glass-card { border: 0; border-bottom: 1px solid var(--border-card); border-radius: 0; padding: 16px; box-shadow: none; }
 .settings-groups > .glass-card:last-child { border-bottom: 0; }
@@ -370,9 +345,11 @@ html.dark .transaction-dialog { background: var(--bg-main); }
 .asset-actions { grid-column: 1 / -1; display: flex; flex-wrap: wrap; gap: 8px; }
 .asset-actions button { flex: 1; font-size: 12px; padding: 8px; border-radius: 12px; background: var(--bg-main); }
 .ai-screen { height: calc(100dvh - 190px - env(safe-area-inset-bottom,0px)); min-height: 360px; }
-@media (min-width: 640px) {
-  .transaction-overlay { padding: 24px; align-items: center; }
-  .transaction-dialog { max-width: 560px; height: auto; max-height: 92dvh; border-radius: 28px; }
+@layer components {
+  @media (min-width: 640px) {
+    .transaction-overlay { padding: 24px; align-items: center; }
+    .transaction-overlay .transaction-dialog { max-width: 560px; height: auto; max-height: 92dvh; border-radius: 28px; padding-top: 0; }
+  }
 }
 
 .animate-fade-in-up, .animate-fade-in, .animate-scale-in, .animate-slide-in, .animate-pop-in, .stagger > *:not(.fixed) { animation-duration: 220ms; animation-delay: 0ms; }
@@ -434,14 +411,16 @@ html.dark .ios-field-icon { background: #203b60; color: #a6cdff; }
 .ios-picker-sheet {
   width: 100%; max-width: 540px; max-height: min(82dvh,760px); min-height: 0;
   display: flex; flex-direction: column; overflow: hidden;
-  border-radius: 30px; border: 1px solid rgba(255,255,255,.9);
-  color: var(--text-main); background: var(--bg-main);
-  box-shadow: 0 24px 80px rgb(0 20 50 / .26), inset 0 1px 0 rgba(255,255,255,.9);
+  border-radius: 30px; border: 1px solid var(--glass-border);
+  color: var(--text-main); background: var(--glass-sheet);
+  backdrop-filter: blur(var(--glass-blur-thick)) saturate(var(--glass-saturate));
+  -webkit-backdrop-filter: blur(var(--glass-blur-thick)) saturate(var(--glass-saturate));
+  box-shadow: 0 24px 80px rgb(0 20 50 / .26), inset 0 1px 0 var(--glass-rim);
   animation: pickerRise 220ms cubic-bezier(.2,.8,.2,1) both;
 }
-html.dark .ios-picker-sheet { background: #0f1b2b; border-color: #3b506e; box-shadow: 0 24px 80px rgb(0 0 0 / .5),inset 0 1px 0 rgba(255,255,255,.08); }
-.ios-picker-header { flex-shrink: 0; padding: 10px 18px 16px; border-bottom: 1px solid var(--border-card); background: rgba(255,255,255,.8); backdrop-filter: blur(22px) saturate(1.2); -webkit-backdrop-filter: blur(22px) saturate(1.2); }
-html.dark .ios-picker-header { background: rgba(26,43,65,.85); }
+html.dark .ios-picker-sheet { background: var(--glass-sheet); border-color: var(--glass-border); box-shadow: 0 24px 80px rgb(0 0 0 / .5),inset 0 1px 0 var(--glass-rim); }
+.ios-picker-header { flex-shrink: 0; padding: 10px 18px 16px; border-bottom: 1px solid var(--glass-border-outer); background: transparent; }
+html.dark .ios-picker-header { background: transparent; }
 .ios-picker-grabber { width: 36px; height: 5px; border-radius: 10px; margin: 0 auto 14px; background: #b4c0d1; }
 html.dark .ios-picker-grabber { background: #5d708d; }
 .ios-picker-heading { display: flex; align-items: flex-start; justify-content: space-between; gap: 12px; }

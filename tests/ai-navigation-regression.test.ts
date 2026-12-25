@@ -2,21 +2,20 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 
-test('AI transaction entry remains visible and routes to the AI transaction screen', () => {
-  const navigation = readFileSync('src/components/Navigation.tsx', 'utf8');
+test('AI transaction entry remains visible and routes to the AI screen', () => {
+  const shell = readFileSync('src/ui/Shell.tsx', 'utf8');
   const app = readFileSync('src/App.tsx', 'utf8');
-  const ai = readFileSync('src/components/AiChatTab.tsx', 'utf8');
+  const aiScreen = readFileSync('src/screens/AiScreen.tsx', 'utf8');
 
-  assert.match(navigation, /id:\s*'ai',\s*label:\s*'Nhập bằng AI'/);
-  assert.match(navigation, /middleTabs\.map\(renderTab\)/);
-  assert.match(app, /currentTab === 'ai'/);
-  assert.match(app, /<AiChatTab\b/);
-  assert.match(app, /onAddTransaction=\{handleAddTransaction\}/);
-  assert.match(ai, /processAiMessage\(/);
-  assert.match(ai, /onAddTransaction\(\{/);
+  assert.match(shell, /id:\s*'ai',\s*label:\s*'AI'/);
+  assert.match(app, /screen === 'ai'/);
+  assert.match(app, /<AiScreen\b/);
+  assert.match(app, /onAddTransaction=\{handleAddTx\}/);
+  assert.match(aiScreen, /processAiMessage\(/);
+  assert.match(aiScreen, /onAddTransaction\(\{/);
 });
 
-test('AI shortcut on overview still opens AI transaction screen', () => {
-  const app = readFileSync('src/App.tsx', 'utf8');
-  assert.match(app, /onOpenAi=\{\(\) => setCurrentTab\('ai'\)\}/);
+test('AI shortcut on home still opens AI screen', () => {
+  const home = readFileSync('src/screens/HomeScreen.tsx', 'utf8');
+  assert.match(home, /onNavigate\('ai'\)/);
 });

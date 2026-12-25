@@ -1,7 +1,7 @@
 import React, {useEffect, useState} from 'react';
 import {createPortal} from 'react-dom';
 import {AlertTriangle} from 'lucide-react';
-import {useDialogFocus} from '../hooks/useDialogFocus';
+import {acquireRootInert,releaseRootInert,useDialogFocus} from '../hooks/useDialogFocus';
 import {useLanguage} from '../contexts/LanguageContext';
 type Request = {message:string; destructive?:boolean; title?:string; confirmLabel?:string; resolve:(answer:boolean)=>void};
 const queue:Request[]=[];
@@ -19,7 +19,7 @@ export function ConfirmationHost() {
 function ConfirmationView({request,onAnswer}:{request:Request;onAnswer:(answer:boolean)=>void}) {
   const {t}=useLanguage();
   const ref=useDialogFocus(true,()=>onAnswer(false));
-  useEffect(()=>{const root=document.getElementById('root');if(!root)return;const before=root.inert;root.inert=true;return()=>{root.inert=before;};},[]);
+  useEffect(()=>{acquireRootInert();return releaseRootInert;},[]);
   return createPortal(<div className="silver-alert-overlay" onClick={e=>{if(e.target===e.currentTarget)onAnswer(false);}}><div ref={ref} role="alertdialog" aria-modal="true" aria-labelledby="silver-confirm-title" aria-describedby="silver-confirm-message" className="silver-alert">
     {request.destructive && <div className="silver-alert-symbol"><AlertTriangle size={24}/></div>}
     <h2 id="silver-confirm-title">{request.title || t('confirmActionTitle')}</h2><p id="silver-confirm-message">{request.message}</p>
