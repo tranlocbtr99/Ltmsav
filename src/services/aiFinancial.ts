@@ -290,7 +290,7 @@ export function parseVietnameseFinancialCommand(text: string, accountNames: stri
     else if (/\b(duoc cho|me cho|bo cho|ba cho|anh cho|chi cho|nhan duoc|nhan tien|nhan luong|sep thuong|khach chuyen|ban do|ban hang|thu tien|thu vao|thu nhap|co tuc|tien lai|loi nhuan)\b/.test(s)) {
         kind = 'income';
     }
-    else if (/\b(chi|tru|mua|tra tien|thanh toan|dong tien|an|uong|do xang|tieu|chuyen cho|chuyen khoan cho)\b/.test(s)) {
+    else if (/\b(chi|tru|mua|tra tien|thanh toan|dong tien|an|uong|do xang|gui xe|sua xe|di grab|di taxi|tieu|chuyen cho|chuyen khoan cho)\b/.test(s)) {
         kind = 'expense';
     }
     else if (/\b(thu|cong|them|nhan|luong|thuong)\b/.test(s)) {
