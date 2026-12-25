@@ -17,14 +17,8 @@ jobs:
       matrix:
         shard:
           - "fox-lv2"
-          - "fox-lv4"
-          - "fox-lv6"
           - "fox-lv7"
-          - "fox-lv8"
-          - "dragon-lv2"
-          - "dragon-lv4"
           - "dragon-lv6"
-          - "dragon-lv8"
     steps:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
       - run: python3 --version && python3 -m pip install --break-system-packages --no-cache-dir gradio_client pillow numpy httpx
