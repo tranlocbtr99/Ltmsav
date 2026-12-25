@@ -1,0 +1,33 @@
+name: Generate AI 3D Pet GLBs (Matrix)
+on:
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  generate:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    strategy:
+      fail-fast: false
+      matrix:
+        shard:
+          - "fox-lv1,fox-lv2"
+          - "fox-lv3,fox-lv4"
+          - "fox-lv5,fox-lv6"
+          - "fox-lv7,fox-lv8"
+          - "dragon-lv1,dragon-lv2"
+          - "dragon-lv3,dragon-lv4"
+          - "dragon-lv5,dragon-lv6"
+          - "dragon-lv7,dragon-lv8"
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
+      - run: python3 --version && python3 -m pip install --break-system-packages --no-cache-dir gradio_client pillow numpy httpx
+      - name: Generate AI 3D GLBs for shard
+        run: python3 scripts/generate-ai-glbs-ci.py --stages "${{ matrix.shard }}" --in-dir public/art/pet --out-dir out-glbs --space auto
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+        if: always()
+        with:
+          name: pet-glb-${{ strategy.job-index }}
+          path: out-glbs/*.glb
+          if-no-files-found: warn
+          retention-days: 3
