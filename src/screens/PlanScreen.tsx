@@ -1,12 +1,14 @@
 import React, { useMemo, useState } from 'react';
-import { Plus, Trash2, CalendarClock, Sparkles, AlertTriangle, Wallet, CheckCircle2 } from 'lucide-react';
-import { Account, AppSettings, Budget, Category, DebtOrLoan, RecurringRule, Transaction } from '../types';
+import { Plus, Trash2, CalendarClock, Sparkles, AlertTriangle, CheckCircle2, BellRing } from 'lucide-react';
+import { Account, AppSettings, Budget, Category, DebtOrLoan, LocalReminderConfig, RecurringRule, SavingsGoal, Transaction } from '../types';
+import { DEFAULT_REMINDER_CONFIG } from '../services/reminderManager';
 import { evaluateSmartBudget } from '../services/smartBudget';
 import { detectRecurringCandidates } from '../services/recurringDetector';
 import { generateCashflowForecast } from '../services/forecastEngine';
 import { dueDates, occurrenceNote } from '../services/recurrence';
 import { SmartBudgetPanel } from '../components/SmartBudgetPanel';
 import { EmptyState, GlassButton, GlassPanel, GlassTabs, Row, Sheet, formatCompact, formatVnd } from '../ui/glass';
+import { EditorialBanner, IllustratedEmptyState, ScenicPotCard } from '../ui/Artwork';
 
 const WEEKDAY_LABELS = ['CN', 'T2', 'T3', 'T4', 'T5', 'T6', 'T7'];
 
@@ -27,10 +29,15 @@ interface PlanScreenProps {
   budgets: Budget[];
   debts: DebtOrLoan[];
   recurringRules: RecurringRule[];
+  savingsGoals: SavingsGoal[];
   settings: AppSettings;
   onSetBudget: (categoryId: string, limit: number) => void;
   onDeleteBudget: (id: string) => void;
   onSaveRecurring: (rules: RecurringRule[]) => void;
+  onUpsertGoal: (goal: Omit<SavingsGoal, 'id' | 'createdAt'> & { id?: string }) => void;
+  onDepositGoal: (goalId: string, amount: number) => void;
+  onDeleteGoal: (id: string) => void;
+  onSaveReminders: (config: LocalReminderConfig) => void;
   onAddTransaction: (tx: Omit<Transaction, 'id' | 'createdAt'>) => void;
   onToast: (msg: string) => void;
 }
@@ -42,17 +49,32 @@ export const PlanScreen: React.FC<PlanScreenProps> = ({
   budgets,
   debts,
   recurringRules,
+  savingsGoals,
   settings,
   onSetBudget,
   onDeleteBudget,
   onSaveRecurring,
+  onUpsertGoal,
+  onDepositGoal,
+  onDeleteGoal,
+  onSaveReminders,
   onAddTransaction,
   onToast,
 }) => {
-  const [sub, setSub] = useState<'budgets' | 'recurring' | 'forecast'>('budgets');
+  const [sub, setSub] = useState<'budgets' | 'goals' | 'recurring' | 'forecast'>('budgets');
   const [addBudgetOpen, setAddBudgetOpen] = useState(false);
   const [budgetCatId, setBudgetCatId] = useState(() => categories.find(c => c.type === 'expense')?.id || '');
   const [budgetAmt, setBudgetAmt] = useState('');
+
+  const [addGoalOpen, setAddGoalOpen] = useState(false);
+  const [goalName, setGoalName] = useState('');
+  const [goalTarget, setGoalTarget] = useState('');
+  const [goalCurrent, setGoalCurrent] = useState('');
+  const [goalDeadline, setGoalDeadline] = useState('');
+  const [depositGoal, setDepositGoal] = useState<SavingsGoal | null>(null);
+  const [depositAmt, setDepositAmt] = useState('');
+
+  const reminders: LocalReminderConfig = { ...DEFAULT_REMINDER_CONFIG, ...(settings.reminders || {}) };
 
   const [addRuleOpen, setAddRuleOpen] = useState(false);
   const [ruleTitle, setRuleTitle] = useState('');
@@ -162,13 +184,47 @@ export const PlanScreen: React.FC<PlanScreenProps> = ({
     }
   };
 
+  const submitGoal = (e: React.FormEvent) => {
+    e.preventDefault();
+    const targetAmount = Number(goalTarget.replace(/[^\d]/g, '')) || 0;
+    const currentAmount = Number(goalCurrent.replace(/[^\d]/g, '')) || 0;
+    if (!goalName.trim() || targetAmount <= 0) {
+      onToast('Nhập tên và số tiền mục tiêu hợp lệ.');
+      return;
+    }
+    const palette = ['#007aff', '#059669', '#7c3aed', '#e11d48', '#d97706'];
+    onUpsertGoal({
+      name: goalName.trim(),
+      targetAmount,
+      currentAmount,
+      deadline: goalDeadline || undefined,
+      color: palette[savingsGoals.length % palette.length],
+      iconName: 'PiggyBank',
+    });
+    setGoalName(''); setGoalTarget(''); setGoalCurrent(''); setGoalDeadline('');
+    setAddGoalOpen(false);
+  };
+
+  const submitDeposit = (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!depositGoal) return;
+    const amt = Number(depositAmt.replace(/[^\d]/g, '')) || 0;
+    if (amt <= 0) { onToast('Nhập số tiền góp hợp lệ.'); return; }
+    onDepositGoal(depositGoal.id, amt);
+    setDepositGoal(null); setDepositAmt('');
+  };
+
   return (
     <div className="space-y-4 lg-enter">
       <div className="flex items-center justify-between pt-1">
         <h1 className="text-[26px] font-bold tracking-[-0.03em] text-[var(--fg)]">Kế hoạch</h1>
         {sub !== 'forecast' && (
-          <GlassButton variant="primary" size="sm" onClick={() => (sub === 'budgets' ? setAddBudgetOpen(true) : setAddRuleOpen(true))}>
-            <Plus size={15} /> {sub === 'budgets' ? 'Thêm hạn mức' : 'Thêm lịch'}
+          <GlassButton
+            variant="primary"
+            size="sm"
+            onClick={() => (sub === 'budgets' ? setAddBudgetOpen(true) : sub === 'goals' ? setAddGoalOpen(true) : setAddRuleOpen(true))}
+          >
+            <Plus size={15} /> {sub === 'budgets' ? 'Hạn mức' : sub === 'goals' ? 'Thêm hũ' : 'Thêm lịch'}
           </GlassButton>
         )}
       </div>
@@ -179,8 +235,9 @@ export const PlanScreen: React.FC<PlanScreenProps> = ({
         onChange={setSub}
         options={[
           { value: 'budgets', label: 'Ngân sách' },
+          { value: 'goals', label: savingsGoals.length ? `Hũ (${savingsGoals.length})` : 'Tiết kiệm' },
           { value: 'recurring', label: 'Định kỳ' },
-          { value: 'forecast', label: 'Dự báo 30N' },
+          { value: 'forecast', label: 'Dự báo' },
         ]}
       />
 
@@ -206,6 +263,13 @@ export const PlanScreen: React.FC<PlanScreenProps> = ({
 
       {sub === 'budgets' && (
         <div className="space-y-3">
+          <EditorialBanner
+            imageSrc="/illustrations/budget-banner-bg.svg"
+            eyebrow="Kiểm soát thông minh"
+            title="Ngân sách theo danh mục"
+            subtitle="Theo dõi tốc độ chi tiêu hàng ngày và cảnh báo sớm khi sắp vượt trần."
+            accent="linear-gradient(135deg, #0f4fb8, #1e3a8a)"
+          />
           <SmartBudgetPanel
             budgets={budgets}
             categories={categories}
@@ -215,8 +279,8 @@ export const PlanScreen: React.FC<PlanScreenProps> = ({
           />
 
           {budgetMetrics.length === 0 ? (
-            <EmptyState
-              icon={<Wallet size={20} />}
+            <IllustratedEmptyState
+              imageSrc="/illustrations/empty-budgets.svg"
               title="Chưa thiết lập ngân sách tháng"
               description="Đặt hạn mức theo danh mục để AI theo dõi tốc độ chi tiêu."
               action={<GlassButton variant="primary" size="sm" onClick={() => setAddBudgetOpen(true)}>Tạo ngân sách</GlassButton>}
@@ -256,8 +320,86 @@ export const PlanScreen: React.FC<PlanScreenProps> = ({
         </div>
       )}
 
+      {sub === 'goals' && (
+        <div className="space-y-3">
+          {savingsGoals.length === 0 ? (
+            <IllustratedEmptyState
+              imageSrc="/illustrations/empty-budgets.svg"
+              title="Chưa có hũ tiết kiệm nào"
+              description="Tạo mục tiêu (quỹ dự phòng, mua laptop, du lịch...) để theo dõi tiến độ trực quan."
+              action={<GlassButton variant="primary" size="sm" onClick={() => setAddGoalOpen(true)}>Tạo hũ tiết kiệm</GlassButton>}
+            />
+          ) : (
+            <div className="space-y-3">
+              {savingsGoals.map((g, idx) => (
+                <ScenicPotCard
+                  key={g.id}
+                  index={idx}
+                  name={g.name}
+                  currentAmount={g.currentAmount}
+                  targetAmount={g.targetAmount}
+                  deadline={g.deadline}
+                  color={g.color}
+                  onDeposit={() => { setDepositGoal(g); setDepositAmt(''); }}
+                  onDelete={() => onDeleteGoal(g.id)}
+                />
+              ))}
+            </div>
+          )}
+        </div>
+      )}
+
       {sub === 'recurring' && (
         <div className="space-y-3">
+          <EditorialBanner
+            imageSrc="/illustrations/installment-pattern.svg"
+            eyebrow="Tự động hóa 0₫"
+            title="Lịch định kỳ & Nhắc nhở"
+            subtitle="Đặt nhắc ghi chép cuối ngày, chốt sao kê thẻ tín dụng và kỳ trả góp ngay trên máy."
+            accent="linear-gradient(135deg, #4c1d95, #1e3a8a)"
+          />
+          {/* Local Reminders Panel (offline AlarmManager on Android) */}
+          <GlassPanel padded className="space-y-2.5">
+            <div className="flex items-center gap-2">
+              <BellRing size={15} style={{ color: 'var(--accent)' }} />
+              <h3 className="text-[13.5px] font-bold text-[var(--fg)]">Nhắc nhở cục bộ (Offline · 0₫)</h3>
+            </div>
+            <div className="flex items-center justify-between gap-2 text-[12.5px]">
+              <label className="inline-flex items-center gap-2 font-medium text-[var(--fg)]">
+                <input
+                  type="checkbox"
+                  checked={reminders.dailyEnabled}
+                  onChange={e => onSaveReminders({ ...reminders, dailyEnabled: e.target.checked })}
+                />
+                Nhắc ghi chép cuối ngày
+              </label>
+              <input
+                type="time"
+                value={reminders.dailyTime}
+                onChange={e => onSaveReminders({ ...reminders, dailyTime: e.target.value })}
+                className="lg-input text-[12px]"
+                style={{ width: 108, height: 34, paddingTop: 0, paddingBottom: 0 }}
+              />
+            </div>
+            <div className="flex flex-wrap gap-x-4 gap-y-2 text-[12.5px]">
+              <label className="inline-flex items-center gap-2 font-medium text-[var(--fg)]">
+                <input
+                  type="checkbox"
+                  checked={reminders.creditDueEnabled}
+                  onChange={e => onSaveReminders({ ...reminders, creditDueEnabled: e.target.checked })}
+                />
+                Nhắc chốt sao kê / hạn thẻ
+              </label>
+              <label className="inline-flex items-center gap-2 font-medium text-[var(--fg)]">
+                <input
+                  type="checkbox"
+                  checked={reminders.installmentDueEnabled}
+                  onChange={e => onSaveReminders({ ...reminders, installmentDueEnabled: e.target.checked })}
+                />
+                Nhắc kỳ trả góp hàng tháng
+              </label>
+            </div>
+          </GlassPanel>
           {detectedRecurring.length > 0 && (
             <GlassPanel padded className="space-y-2">
               <div className="flex items-center gap-1.5 text-[12.5px] font-bold text-[var(--accent)]">
@@ -415,6 +557,25 @@ export const PlanScreen: React.FC<PlanScreenProps> = ({
             <input value={ruleDay} onChange={e => setRuleDay(e.target.value)} inputMode="numeric" placeholder="Ngày trong tháng (1-31)" className="lg-input" />
           </div>
           <GlassButton type="submit" variant="primary" className="w-full">Lưu lịch định kỳ</GlassButton>
+        </form>
+      </Sheet>
+
+      <Sheet open={addGoalOpen} title="Tạo hũ tiết kiệm" onClose={() => setAddGoalOpen(false)}>
+        <form onSubmit={submitGoal} className="space-y-3">
+          <input value={goalName} onChange={e => setGoalName(e.target.value)} placeholder="Tên mục tiêu (VD: Quỹ dự phòng, Du lịch Đà Lạt)" className="lg-input" />
+          <div className="grid grid-cols-2 gap-2">
+            <input value={goalTarget} onChange={e => setGoalTarget(e.target.value)} inputMode="numeric" placeholder="Mục tiêu (VND)" className="lg-input" />
+            <input value={goalCurrent} onChange={e => setGoalCurrent(e.target.value)} inputMode="numeric" placeholder="Đã có sẵn (VND)" className="lg-input" />
+          </div>
+          <input type="date" value={goalDeadline} onChange={e => setGoalDeadline(e.target.value)} className="lg-input" />
+          <GlassButton type="submit" variant="primary" className="w-full">Lưu hũ tiết kiệm</GlassButton>
+        </form>
+      </Sheet>
+
+      <Sheet open={!!depositGoal} title={depositGoal ? `Góp vào: ${depositGoal.name}` : 'Góp tiết kiệm'} onClose={() => setDepositGoal(null)}>
+        <form onSubmit={submitDeposit} className="space-y-3">
+          <input value={depositAmt} onChange={e => setDepositAmt(e.target.value)} inputMode="numeric" placeholder="Số tiền góp thêm (VND)" className="lg-input" />
+          <GlassButton type="submit" variant="primary" className="w-full">Xác nhận góp</GlassButton>
         </form>
       </Sheet>
     </div>

@@ -6,13 +6,15 @@ import type {
   DebtOrLoan,
   InvestmentHolding,
   RecurringRule,
+  SavingsGoal,
   Transaction,
 } from '../types';
 import { buildFinancialContextSnapshot } from './aiContext';
-import { fold, localDay, validDay } from './aiFinancial';
+import { fold, localDay, mentionedAccounts, validDay } from './aiFinancial';
 import { evaluateSmartBudget } from './smartBudget';
 import { computeCreditCardUtilization } from './debtOptimizer';
 import { summarizePortfolio } from './portfolioCalc';
+import { generateCashflowForecast, UserFinancialProfile } from './forecastEngine';
 
 export interface LiveFinanceStore {
   accounts: Account[];
@@ -22,6 +24,8 @@ export interface LiveFinanceStore {
   debts: DebtOrLoan[];
   investments?: InvestmentHolding[];
   recurringRules?: RecurringRule[];
+  savingsGoals?: SavingsGoal[];
+  userProfile?: UserFinancialProfile;
   redactPii?: boolean;
 }
 
@@ -86,6 +90,24 @@ export const LTMSAV_GEMINI_TOOLS = [
         name: 'get_investments',
         description:
           'Lấy danh mục đầu tư hiện tại (cổ phiếu, vàng, trái phiếu, crypto...), giá vốn, giá trị thị trường hiện tại và lãi/lỗ tạm tính.',
+        parameters: {
+          type: 'OBJECT',
+          properties: {},
+        },
+      },
+      {
+        name: 'get_savings_goals',
+        description:
+          'Lấy danh sách các hũ tiết kiệm / mục tiêu tài chính (tên mục tiêu, đã góp, số tiền đích, % hoàn thành, hạn chót).',
+        parameters: {
+          type: 'OBJECT',
+          properties: {},
+        },
+      },
+      {
+        name: 'get_cashflow_forecast',
+        description:
+          'Chạy dự báo dòng tiền 30 ngày tới dựa trên số dư khả dụng, lịch định kỳ và kỳ trả góp/thẻ tín dụng. Trả về số dư thấp nhất và cảnh báo thiếu hụt.',
         parameters: {
           type: 'OBJECT',
           properties: {},
@@ -281,6 +303,36 @@ export function executeFinanceTool(
     };
   }
 
+  if (name === 'get_savings_goals') {
+    const goals = (store.savingsGoals || []).map(g => ({
+      name: g.name,
+      currentAmountVnd: g.currentAmount,
+      targetAmountVnd: g.targetAmount,
+      progressPercent: Math.min(100, Math.round((g.currentAmount / Math.max(1, g.targetAmount)) * 100)),
+      deadline: g.deadline || null,
+    }));
+    return { response: { goalsCount: goals.length, goals }, usedFinancialData: true };
+  }
+
+  if (name === 'get_cashflow_forecast') {
+    const liquid = activeAccounts
+      .filter(a => a.type !== 'savings' && a.balance > 0)
+      .reduce((s, a) => s + a.balance, 0);
+    const fc = generateCashflowForecast(liquid, store.userProfile || {}, store.recurringRules || [], store.debts || [], 30);
+    return {
+      response: {
+        startBalanceVnd: fc.startBalance,
+        minBalanceVnd: fc.minBalance,
+        endBalanceVnd: fc.endBalance,
+        totalInflowVnd: fc.totalInflow,
+        totalOutflowVnd: fc.totalOutflow,
+        alertsCount: fc.alerts.length,
+        alerts: fc.alerts.slice(0, 5),
+      },
+      usedFinancialData: true,
+    };
+  }
+
   if (name === 'propose_transaction') {
     const validKinds = ['expense', 'income', 'transfer', 'lend', 'debt_repay'] as const;
     const rawKind = typeof args.kind === 'string' ? args.kind.trim().toLowerCase() : 'expense';
@@ -294,12 +346,16 @@ export function executeFinanceTool(
       ? args.description.trim().slice(0, 200)
       : kind === 'income' ? 'Khoản thu' : kind === 'transfer' ? 'Chuyển khoản' : 'Khoản chi';
 
+    const aliasHit = accountInput ? mentionedAccounts(accountInput, activeAccounts.map(a => a.name))[0] : undefined;
     const matchedAcc =
       activeAccounts.find(a => fold(a.name) === fold(accountInput)) ||
+      (aliasHit ? activeAccounts.find(a => a.name === aliasHit.name) : undefined) ||
       activeAccounts.find(a => accountInput && fold(a.name).includes(fold(accountInput)));
+    const targetAliasHit = kind === 'transfer' && targetInput ? mentionedAccounts(targetInput, activeAccounts.map(a => a.name))[0] : undefined;
     const matchedTarget =
       kind === 'transfer' && targetInput
         ? activeAccounts.find(a => fold(a.name) === fold(targetInput)) ||
+          (targetAliasHit ? activeAccounts.find(a => a.name === targetAliasHit.name) : undefined) ||
           activeAccounts.find(a => fold(a.name).includes(fold(targetInput)))
         : undefined;
     const matchedCat =
