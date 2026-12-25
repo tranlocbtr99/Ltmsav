@@ -1,11 +1,11 @@
 import React, { useMemo, useState } from 'react';
-import { Plus, ReceiptText, Search, PieChart, X } from 'lucide-react';
-import { Account, Category, PendingBankTx, Transaction } from '../types';
+import { Plus, ReceiptText, Search, PieChart, X, Trash2, RotateCcw } from 'lucide-react';
+import { Account, BankCaptureStatus, BankDebugLogEntry, Category, PendingBankApproveOptions, PendingBankTx, Transaction } from '../types';
 import { DynamicIcon } from '../components/DynamicIcon';
 import { PendingInboxPanel } from '../components/PendingInboxPanel';
 import { EmptyState, GlassButton, GlassPanel, GlassTabs, Row, SectionLabel, formatCompact, formatVnd } from '../ui/glass';
 
-export type LedgerTab = 'history' | 'pending' | 'reports';
+export type LedgerTab = 'history' | 'pending' | 'reports' | 'trash';
 
 interface LedgerScreenProps {
   tab: LedgerTab;
@@ -17,12 +17,20 @@ interface LedgerScreenProps {
   categories: Category[];
   pendingBankTxs: PendingBankTx[];
   captureEnabled: boolean;
+  includeSms: boolean;
+  bankStatus: BankCaptureStatus | null;
+  bankDebugLog: BankDebugLogEntry[];
   onToggleCapture: () => void;
+  onToggleIncludeSms: () => void;
   onOpenNotifSettings: () => void;
   onSyncBank: () => void;
-  onApprovePending: (item: PendingBankTx) => void;
+  onRefreshDebug: () => void;
+  onClearDebug: () => void;
+  onApprovePending: (item: PendingBankTx, opts: PendingBankApproveOptions) => void;
   onIgnorePending: (id: string) => void;
   onClearResolved: () => void;
+  onRestoreTx: (id: string) => void;
+  onPermanentDeleteTx: (id: string) => void;
   onSelectTx: (tx: Transaction) => void;
   onOpenAdd: () => void;
 }
@@ -37,12 +45,20 @@ export const LedgerScreen: React.FC<LedgerScreenProps> = ({
   categories,
   pendingBankTxs,
   captureEnabled,
+  includeSms,
+  bankStatus,
+  bankDebugLog,
   onToggleCapture,
+  onToggleIncludeSms,
   onOpenNotifSettings,
   onSyncBank,
+  onRefreshDebug,
+  onClearDebug,
   onApprovePending,
   onIgnorePending,
   onClearResolved,
+  onRestoreTx,
+  onPermanentDeleteTx,
   onSelectTx,
   onOpenAdd,
 }) => {
@@ -54,6 +70,13 @@ export const LedgerScreen: React.FC<LedgerScreenProps> = ({
   });
 
   const pendingCount = pendingBankTxs.filter(i => i.status === 'pending').length;
+  const deletedTxs = useMemo(
+    () =>
+      transactions
+        .filter(t => Boolean(t.deletedAt))
+        .sort((a, b) => String(b.deletedAt || '').localeCompare(String(a.deletedAt || ''))),
+    [transactions]
+  );
   const catMap = useMemo(() => new Map(categories.map(c => [c.id, c])), [categories]);
   const accMap = useMemo(() => new Map(accounts.map(a => [a.id, a])), [accounts]);
 
@@ -119,8 +142,9 @@ export const LedgerScreen: React.FC<LedgerScreenProps> = ({
         onChange={onTabChange}
         options={[
           { value: 'history', label: 'Giao dịch' },
-          { value: 'pending', label: pendingCount > 0 ? `Chờ duyệt (${pendingCount})` : 'Chờ duyệt' },
+          { value: 'pending', label: pendingCount > 0 ? `Chờ (${pendingCount})` : 'Chờ duyệt' },
           { value: 'reports', label: 'Báo cáo' },
+          { value: 'trash', label: deletedTxs.length > 0 ? `Rác (${deletedTxs.length})` : 'Thùng rác' },
         ]}
       />
 
@@ -213,19 +237,79 @@ export const LedgerScreen: React.FC<LedgerScreenProps> = ({
         </div>
       )}
 
+      {tab === 'history' && deletedTxs.length > 0 && (
+        <div className="fg-bin-undo">
+          <div className="min-w-0">
+            <p className="text-[12px] font-bold text-[var(--fg)] truncate">
+              Đã xóa gần đây: {deletedTxs[0].description}
+            </p>
+            <p className="text-[11px] text-[var(--fg-muted)]">
+              {deletedTxs.length} mục trong thùng rác
+            </p>
+          </div>
+          <GlassButton size="sm" variant="primary" onClick={() => onRestoreTx(deletedTxs[0].id)}>
+            <RotateCcw size={13} /> Hoàn tác
+          </GlassButton>
+        </div>
+      )}
+
       {tab === 'pending' && (
         <PendingInboxPanel
           items={pendingBankTxs}
           accounts={accounts}
           categories={categories}
           captureEnabled={captureEnabled}
+          includeSms={includeSms}
+          status={bankStatus}
+          debugLog={bankDebugLog}
           onToggleCapture={onToggleCapture}
+          onToggleIncludeSms={onToggleIncludeSms}
           onOpenSettings={onOpenNotifSettings}
           onSyncNow={onSyncBank}
+          onRefreshDebug={onRefreshDebug}
+          onClearDebug={onClearDebug}
           onApprove={onApprovePending}
           onIgnore={onIgnorePending}
           onClearResolved={onClearResolved}
         />
+      )}
+
+      {tab === 'trash' && (
+        <div className="space-y-3">
+          {deletedTxs.length === 0 ? (
+            <EmptyState
+              icon={<Trash2 size={20} />}
+              title="Thùng rác trống"
+              description="Các giao dịch bị xóa sẽ tạm lưu ở đây để bạn có thể khôi phục bất kỳ lúc nào."
+            />
+          ) : (
+            <GlassPanel divided>
+              {deletedTxs.map(tx => {
+                const cat = catMap.get(tx.categoryId);
+                return (
+                  <div key={tx.id} className="p-3.5 flex items-center justify-between gap-2.5">
+                    <div className="min-w-0 flex-1">
+                      <p className="text-[13.5px] font-bold text-[var(--fg)] truncate">
+                        {tx.description || cat?.name || 'Giao dịch'}
+                      </p>
+                      <p className="text-[11.5px] text-[var(--fg-muted)] tabular-nums">
+                        {tx.date} · {formatVnd(tx.amount)}
+                      </p>
+                    </div>
+                    <div className="flex items-center gap-1.5 shrink-0">
+                      <GlassButton size="sm" variant="primary" onClick={() => onRestoreTx(tx.id)}>
+                        <RotateCcw size={13} /> Khôi phục
+                      </GlassButton>
+                      <GlassButton size="sm" onClick={() => onPermanentDeleteTx(tx.id)} aria-label="Xóa vĩnh viễn">
+                        <Trash2 size={13} style={{ color: 'var(--expense)' }} />
+                      </GlassButton>
+                    </div>
+                  </div>
+                );
+              })}
+            </GlassPanel>
+          )}
+        </div>
       )}
 
       {tab === 'reports' && (

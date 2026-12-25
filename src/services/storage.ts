@@ -1,8 +1,8 @@
 import { validRecurringRule } from './recurrence';
 import release from '../../release.json';
-import { Account, Category, Transaction, Budget, DebtOrLoan, AuditLog, AppSettings, RecurringRule, InvestmentHolding, PendingBankTx } from '../types';
+import { Account, Category, Transaction, Budget, DebtOrLoan, AuditLog, AppSettings, RecurringRule, InvestmentHolding, PendingBankTx, SavingsGoal } from '../types';
 
-const SCHEMA_VERSION = 8;
+const SCHEMA_VERSION = 9;
 
 const STORAGE_KEYS = {
   SCHEMA_VERSION: 'ltmsav_schema_version',
@@ -17,6 +17,7 @@ const STORAGE_KEYS = {
   RECURRING: 'ltmsav_recurring_rules_v1',
   INVESTMENTS: 'ltmsav_investments_v1',
   PENDING_BANK_TX: 'ltmsav_pending_bank_tx_v1',
+  SAVINGS_GOALS: 'ltmsav_savings_goals_v1',
 };
 
 // Initial default data seed — empty for new users
@@ -474,6 +475,70 @@ class StorageManager {
     return true;
   }
 
+  getDeletedTransactions(): Transaction[] {
+    return this.getTransactions()
+      .filter(t => Boolean(t.deletedAt))
+      .sort((a, b) => String(b.deletedAt || '').localeCompare(String(a.deletedAt || '')));
+  }
+
+  softDeleteTransaction(id: string): boolean {
+    const transactions = this.getTransactions();
+    const index = transactions.findIndex(t => t.id === id);
+    if (index === -1) return false;
+    const tx = transactions[index];
+    if (tx.deletedAt) return true;
+
+    let accounts = this.getAccounts();
+    accounts = this.applyBalanceChange(accounts, tx, -1);
+    const updatedTx: Transaction = { ...tx, deletedAt: new Date().toISOString() };
+    transactions[index] = updatedTx;
+    this.atomicWrite(() => {
+      this.saveAccounts(accounts);
+      this.saveTransactions(transactions);
+    });
+    this.addAuditLog('DELETE', 'TRANSACTION', id, `Chuyển vào thùng rác: ${tx.description} (${tx.amount.toLocaleString('vi-VN')}₫)`);
+    return true;
+  }
+
+  restoreTransaction(id: string): boolean {
+    const transactions = this.getTransactions();
+    const index = transactions.findIndex(t => t.id === id);
+    if (index === -1) return false;
+    const tx = transactions[index];
+    if (!tx.deletedAt) return true;
+
+    let accounts = this.getAccounts();
+    const { deletedAt: _removed, ...rest } = tx;
+    const restored: Transaction = { ...rest, updatedAt: new Date().toISOString() };
+    accounts = this.applyBalanceChange(accounts, restored, 1);
+    this.validateBalances(accounts);
+    transactions[index] = restored;
+    this.atomicWrite(() => {
+      this.saveAccounts(accounts);
+      this.saveTransactions(transactions);
+    });
+    this.addAuditLog('UPDATE', 'TRANSACTION', id, `Khôi phục giao dịch từ thùng rác: ${tx.description} (${tx.amount.toLocaleString('vi-VN')}₫)`);
+    return true;
+  }
+
+  permanentlyDeleteTransaction(id: string): boolean {
+    const transactions = this.getTransactions();
+    const tx = transactions.find(t => t.id === id);
+    if (!tx) return false;
+    let accounts = this.getAccounts();
+    // If not yet soft-deleted, reverse balance before removal
+    if (!tx.deletedAt) {
+      accounts = this.applyBalanceChange(accounts, tx, -1);
+    }
+    const filtered = transactions.filter(t => t.id !== id);
+    this.atomicWrite(() => {
+      this.saveAccounts(accounts);
+      this.saveTransactions(filtered);
+    });
+    this.addAuditLog('DELETE', 'TRANSACTION', id, `Xóa vĩnh viễn giao dịch: ${tx.description}`);
+    return true;
+  }
+
   // --- Budgets ---
   getBudgets(): Budget[] {
     return this.get<Budget[]>(STORAGE_KEYS.BUDGETS, DEFAULT_BUDGETS);
@@ -617,6 +682,7 @@ class StorageManager {
         recurringRules: JSON.parse(localStorage.getItem(STORAGE_KEYS.RECURRING) || '[]'),
         investments: this.getInvestments(),
         pendingBankTxs: this.getPendingBankTxs(),
+        savingsGoals: this.getSavingsGoals(),
       }
     };
     return JSON.stringify(payload, null, 2);
@@ -645,6 +711,9 @@ class StorageManager {
       }
       if (data.pendingBankTxs !== undefined && !Array.isArray(data.pendingBankTxs)) {
         throw new Error('Hàng đợi biến động ngân hàng không hợp lệ.');
+      }
+      if (data.savingsGoals !== undefined && (!Array.isArray(data.savingsGoals) || data.savingsGoals.some((g: any) => !g || typeof g.id !== 'string' || !g.id || typeof g.name !== 'string' || !Number.isFinite(g.targetAmount) || g.targetAmount <= 0))) {
+        throw new Error('Dữ liệu mục tiêu tiết kiệm không hợp lệ.');
       }
       if (data.accounts.some((account: any) => typeof account.name !== 'string' || !Number.isFinite(account.balance))) {
         throw new Error('Số dư tài khoản không hợp lệ.');
@@ -695,6 +764,7 @@ class StorageManager {
       if (parsed.data.recurringRules !== undefined) localStorage.setItem(STORAGE_KEYS.RECURRING, JSON.stringify(parsed.data.recurringRules));
       if (parsed.data.investments !== undefined) this.saveInvestments(parsed.data.investments);
       if (parsed.data.pendingBankTxs !== undefined) this.set(STORAGE_KEYS.PENDING_BANK_TX, parsed.data.pendingBankTxs);
+      if (parsed.data.savingsGoals !== undefined) this.saveSavingsGoals(parsed.data.savingsGoals);
       });
       return { success: true, message: 'Khôi phục toàn bộ dữ liệu thành công!' };
     } catch (e: any) {
@@ -755,6 +825,68 @@ class StorageManager {
     this.set(STORAGE_KEYS.PENDING_BANK_TX, list);
   }
 
+  // --- Savings Goals (Hũ tiết kiệm) ---
+  getSavingsGoals(): SavingsGoal[] {
+    return this.get<SavingsGoal[]>(STORAGE_KEYS.SAVINGS_GOALS, []);
+  }
+
+  saveSavingsGoals(goals: SavingsGoal[]): void {
+    this.set(STORAGE_KEYS.SAVINGS_GOALS, goals);
+  }
+
+  upsertSavingsGoal(goal: Omit<SavingsGoal, 'id' | 'createdAt'> & { id?: string; createdAt?: string }): SavingsGoal {
+    const name = goal.name.trim();
+    if (!name || !Number.isSafeInteger(goal.targetAmount) || goal.targetAmount <= 0) {
+      throw new Error('Tên hoặc số tiền mục tiêu không hợp lệ.');
+    }
+    const list = this.getSavingsGoals();
+    const now = new Date().toISOString();
+    const existingIdx = goal.id ? list.findIndex(g => g.id === goal.id) : -1;
+    const saved: SavingsGoal = {
+      id: existingIdx >= 0 ? list[existingIdx].id : 'goal_' + crypto.randomUUID(),
+      createdAt: existingIdx >= 0 ? list[existingIdx].createdAt : (goal.createdAt || now),
+      name,
+      targetAmount: goal.targetAmount,
+      currentAmount: Math.max(0, Math.round(goal.currentAmount || 0)),
+      deadline: goal.deadline,
+      color: goal.color || '#007aff',
+      iconName: goal.iconName || 'PiggyBank',
+      linkedAccountId: goal.linkedAccountId,
+      note: goal.note,
+      revision: (existingIdx >= 0 ? (list[existingIdx].revision || 0) : 0) + 1,
+      updatedAt: now,
+    };
+    if (existingIdx >= 0) list[existingIdx] = saved;
+    else list.unshift(saved);
+    this.saveSavingsGoals(list);
+    return saved;
+  }
+
+  depositSavingsGoal(goalId: string, amount: number): SavingsGoal | null {
+    if (!Number.isSafeInteger(amount) || amount <= 0) {
+      throw new Error('Số tiền góp phải là số nguyên dương.');
+    }
+    const list = this.getSavingsGoals();
+    const idx = list.findIndex(g => g.id === goalId);
+    if (idx === -1) return null;
+    const now = new Date().toISOString();
+    const next: SavingsGoal = {
+      ...list[idx],
+      currentAmount: Math.max(0, list[idx].currentAmount + amount),
+      revision: (list[idx].revision || 0) + 1,
+      updatedAt: now,
+    };
+    list[idx] = next;
+    this.saveSavingsGoals(list);
+    this.addAuditLog('UPDATE', 'ACCOUNT', goalId, `Góp vào hũ tiết kiệm ${next.name}: +${amount.toLocaleString('vi-VN')}₫`);
+    return next;
+  }
+
+  deleteSavingsGoal(id: string): void {
+    const list = this.getSavingsGoals().filter(g => g.id !== id);
+    this.saveSavingsGoals(list);
+  }
+
   resetToDefault(): void {
     this.createAutomaticSnapshot('Sao lưu tự động trước khi đặt lại mặc định');
     localStorage.removeItem(STORAGE_KEYS.ACCOUNTS);
@@ -767,6 +899,7 @@ class StorageManager {
     localStorage.removeItem(STORAGE_KEYS.RECURRING);
     localStorage.removeItem(STORAGE_KEYS.INVESTMENTS);
     localStorage.removeItem(STORAGE_KEYS.PENDING_BANK_TX);
+    localStorage.removeItem(STORAGE_KEYS.SAVINGS_GOALS);
   }
 
   // Permanently delete every trace of local data (account erasure, GDPR-style)

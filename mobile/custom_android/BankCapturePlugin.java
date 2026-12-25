@@ -1,24 +1,32 @@
 package com.ltmsav.app;
 
+import android.Manifest;
+import android.app.AlarmManager;
+import android.app.PendingIntent;
 import android.content.ComponentName;
 import android.content.ContentValues;
 import android.content.Context;
 import android.content.Intent;
 import android.content.SharedPreferences;
+import android.content.pm.PackageManager;
 import android.net.Uri;
 import android.os.Build;
 import android.os.Environment;
 import android.provider.MediaStore;
 import android.provider.Settings;
 import android.view.Window;
+import androidx.core.app.NotificationManagerCompat;
 import androidx.core.view.WindowCompat;
 import androidx.core.view.WindowInsetsControllerCompat;
 import com.getcapacitor.JSArray;
 import com.getcapacitor.JSObject;
+import com.getcapacitor.PermissionState;
 import com.getcapacitor.Plugin;
 import com.getcapacitor.PluginCall;
 import com.getcapacitor.PluginMethod;
 import com.getcapacitor.annotation.CapacitorPlugin;
+import com.getcapacitor.annotation.Permission;
+import com.getcapacitor.annotation.PermissionCallback;
 import org.json.JSONArray;
 import java.io.File;
 import java.io.FileOutputStream;
@@ -27,15 +35,44 @@ import java.nio.charset.StandardCharsets;
 import java.util.HashSet;
 import java.util.Set;
 
-@CapacitorPlugin(name = "BankCapture")
+@CapacitorPlugin(
+        name = "BankCapture",
+        permissions = {
+                @Permission(
+                        alias = "notifications",
+                        strings = { Manifest.permission.POST_NOTIFICATIONS }
+                )
+        }
+)
 public class BankCapturePlugin extends Plugin {
-    @PluginMethod
-    public void isPermissionGranted(PluginCall call) {
+    private boolean hasNotificationAccess() {
         String flat = Settings.Secure.getString(getContext().getContentResolver(), "enabled_notification_listeners");
         String myService = new ComponentName(getContext(), BankNotificationListenerService.class).flattenToString();
-        boolean granted = flat != null && flat.contains(myService);
+        return flat != null && flat.contains(myService);
+    }
+
+    @PluginMethod
+    public void isPermissionGranted(PluginCall call) {
         JSObject ret = new JSObject();
-        ret.put("granted", granted);
+        ret.put("granted", hasNotificationAccess());
+        call.resolve(ret);
+    }
+
+    @PluginMethod
+    public void getServiceStatus(PluginCall call) {
+        SharedPreferences prefs = getContext().getSharedPreferences(BankNotificationListenerService.PREFS_NAME, Context.MODE_PRIVATE);
+        int queueCount = 0;
+        try {
+            queueCount = new JSONArray(prefs.getString(BankNotificationListenerService.KEY_QUEUE, "[]")).length();
+        } catch (Exception ignored) {}
+
+        JSObject ret = new JSObject();
+        ret.put("permissionGranted", hasNotificationAccess());
+        ret.put("listenerConnected", prefs.getBoolean(BankNotificationListenerService.KEY_CONNECTED, false));
+        ret.put("connectedAt", prefs.getString(BankNotificationListenerService.KEY_CONNECTED_AT, ""));
+        ret.put("enabled", prefs.getBoolean(BankNotificationListenerService.KEY_ENABLED, false));
+        ret.put("includeSms", prefs.getBoolean(BankNotificationListenerService.KEY_INCLUDE_SMS, true));
+        ret.put("queueCount", queueCount);
         call.resolve(ret);
     }
 
@@ -52,6 +89,14 @@ public class BankCapturePlugin extends Plugin {
         boolean enabled = call.getBoolean("enabled", false);
         SharedPreferences prefs = getContext().getSharedPreferences(BankNotificationListenerService.PREFS_NAME, Context.MODE_PRIVATE);
         prefs.edit().putBoolean(BankNotificationListenerService.KEY_ENABLED, enabled).apply();
+        call.resolve();
+    }
+
+    @PluginMethod
+    public void setIncludeSms(PluginCall call) {
+        boolean includeSms = call.getBoolean("includeSms", true);
+        SharedPreferences prefs = getContext().getSharedPreferences(BankNotificationListenerService.PREFS_NAME, Context.MODE_PRIVATE);
+        prefs.edit().putBoolean(BankNotificationListenerService.KEY_INCLUDE_SMS, includeSms).apply();
         call.resolve();
     }
 
@@ -82,6 +127,141 @@ public class BankCapturePlugin extends Plugin {
             ret.put("items", new JSArray());
         }
         call.resolve(ret);
+    }
+
+    @PluginMethod
+    public void getDebugLog(PluginCall call) {
+        SharedPreferences prefs = getContext().getSharedPreferences(BankNotificationListenerService.PREFS_NAME, Context.MODE_PRIVATE);
+        String raw = prefs.getString(BankNotificationListenerService.KEY_DEBUG_LOG, "[]");
+        JSObject ret = new JSObject();
+        try {
+            ret.put("items", new JSArray(new JSONArray(raw).toString()));
+        } catch (Exception e) {
+            ret.put("items", new JSArray());
+        }
+        call.resolve(ret);
+    }
+
+    @PluginMethod
+    public void clearDebugLog(PluginCall call) {
+        SharedPreferences prefs = getContext().getSharedPreferences(BankNotificationListenerService.PREFS_NAME, Context.MODE_PRIVATE);
+        prefs.edit().putString(BankNotificationListenerService.KEY_DEBUG_LOG, "[]").apply();
+        call.resolve();
+    }
+
+    @PluginMethod
+    public void getPendingSharedImage(PluginCall call) {
+        SharedPreferences prefs = getContext().getSharedPreferences(BankNotificationListenerService.PREFS_NAME, Context.MODE_PRIVATE);
+        String b64 = prefs.getString(BankNotificationListenerService.KEY_SHARED_IMAGE_B64, null);
+        JSObject ret = new JSObject();
+        if (b64 == null || b64.isEmpty()) {
+            ret.put("imageBase64", JSObject.NULL);
+        } else {
+            ret.put("imageBase64", b64);
+            ret.put("mimeType", prefs.getString(BankNotificationListenerService.KEY_SHARED_IMAGE_MIME, "image/jpeg"));
+            ret.put("receivedAt", prefs.getString(BankNotificationListenerService.KEY_SHARED_IMAGE_AT, ""));
+        }
+        call.resolve(ret);
+    }
+
+    @PluginMethod
+    public void clearPendingSharedImage(PluginCall call) {
+        SharedPreferences prefs = getContext().getSharedPreferences(BankNotificationListenerService.PREFS_NAME, Context.MODE_PRIVATE);
+        prefs.edit()
+                .remove(BankNotificationListenerService.KEY_SHARED_IMAGE_B64)
+                .remove(BankNotificationListenerService.KEY_SHARED_IMAGE_MIME)
+                .remove(BankNotificationListenerService.KEY_SHARED_IMAGE_AT)
+                .apply();
+        call.resolve();
+    }
+
+    @PluginMethod
+    public void requestNotificationPermission(PluginCall call) {
+        if (Build.VERSION.SDK_INT < Build.VERSION_CODES.TIRAMISU) {
+            JSObject ret = new JSObject();
+            ret.put("granted", NotificationManagerCompat.from(getContext()).areNotificationsEnabled());
+            call.resolve(ret);
+            return;
+        }
+        if (getContext().checkSelfPermission(Manifest.permission.POST_NOTIFICATIONS) == PackageManager.PERMISSION_GRANTED) {
+            JSObject ret = new JSObject();
+            ret.put("granted", true);
+            call.resolve(ret);
+            return;
+        }
+        requestPermissionForAlias("notifications", call, "notificationsPermissionCallback");
+    }
+
+    @PermissionCallback
+    private void notificationsPermissionCallback(PluginCall call) {
+        JSObject ret = new JSObject();
+        ret.put("granted", getPermissionState("notifications") == PermissionState.GRANTED);
+        call.resolve(ret);
+    }
+
+    @PluginMethod
+    public void scheduleReminder(PluginCall call) {
+        int id = call.getInt("id", 1001);
+        String title = call.getString("title", "LTMsav");
+        String body = call.getString("body", "Nhắc nhở từ LTMsav");
+        Double triggerDouble = call.getDouble("triggerAtMillis");
+        boolean repeatDaily = call.getBoolean("repeatDaily", false);
+        if (triggerDouble == null || triggerDouble <= 0) {
+            call.reject("Invalid triggerAtMillis");
+            return;
+        }
+        long triggerAtMillis = triggerDouble.longValue();
+
+        AlarmManager am = (AlarmManager) getContext().getSystemService(Context.ALARM_SERVICE);
+        if (am == null) {
+            call.reject("AlarmManager unavailable");
+            return;
+        }
+
+        Intent intent = new Intent(getContext(), ReminderReceiver.class);
+        intent.putExtra(ReminderReceiver.EXTRA_ID, id);
+        intent.putExtra(ReminderReceiver.EXTRA_TITLE, title);
+        intent.putExtra(ReminderReceiver.EXTRA_BODY, body);
+        intent.putExtra(ReminderReceiver.EXTRA_REPEAT_DAILY, repeatDaily);
+
+        int piFlags = PendingIntent.FLAG_UPDATE_CURRENT;
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.M) {
+            piFlags |= PendingIntent.FLAG_IMMUTABLE;
+        }
+        PendingIntent pi = PendingIntent.getBroadcast(getContext(), id, intent, piFlags);
+
+        try {
+            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.M) {
+                am.setAndAllowWhileIdle(AlarmManager.RTC_WAKEUP, triggerAtMillis, pi);
+            } else {
+                am.set(AlarmManager.RTC_WAKEUP, triggerAtMillis, pi);
+            }
+            JSObject ret = new JSObject();
+            ret.put("scheduled", true);
+            ret.put("id", id);
+            call.resolve(ret);
+        } catch (Exception e) {
+            call.reject("Failed to schedule reminder: " + e.getMessage());
+        }
+    }
+
+    @PluginMethod
+    public void cancelReminder(PluginCall call) {
+        int id = call.getInt("id", 1001);
+        AlarmManager am = (AlarmManager) getContext().getSystemService(Context.ALARM_SERVICE);
+        if (am != null) {
+            Intent intent = new Intent(getContext(), ReminderReceiver.class);
+            int piFlags = PendingIntent.FLAG_NO_CREATE;
+            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.M) {
+                piFlags |= PendingIntent.FLAG_IMMUTABLE;
+            }
+            PendingIntent pi = PendingIntent.getBroadcast(getContext(), id, intent, piFlags);
+            if (pi != null) {
+                am.cancel(pi);
+                pi.cancel();
+            }
+        }
+        call.resolve();
     }
 
     /**

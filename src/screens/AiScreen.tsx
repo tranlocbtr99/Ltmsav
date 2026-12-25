@@ -8,6 +8,9 @@ import {
   SquarePen,
   Copy,
   Lock,
+  Mic,
+  MicOff,
+  Camera,
 } from 'lucide-react';
 import {
   Account,
@@ -24,6 +27,8 @@ import {
 import { processAiMessage } from '../services/aiParser';
 import { refreshRemoteAiConfig } from '../services/aiRemoteConfig';
 import { simulatePurchase } from '../services/simulationEngine';
+import { compressImageFileToBase64, scanReceiptImage } from '../services/receiptScanner';
+import { isVoiceSupported, startVoiceRecognition } from '../services/voiceInput';
 import { GlassButton, GlassPanel, GlassTabs, formatVnd } from '../ui/glass';
 import { MarkdownText } from '../ui/MarkdownText';
 
@@ -67,6 +72,8 @@ interface AiScreenProps {
   investments?: InvestmentHolding[];
   recurringRules: RecurringRule[];
   settings: AppSettings;
+  incomingReceipt?: { imageBase64: string; mimeType: string } | null;
+  onConsumeIncomingReceipt?: () => void;
   onAddTransaction: (tx: Omit<Transaction, 'id' | 'createdAt'>) => void;
   onToast: (msg: string) => void;
 }
@@ -87,15 +94,20 @@ export const AiScreen: React.FC<AiScreenProps> = ({
   investments,
   recurringRules,
   settings,
+  incomingReceipt,
+  onConsumeIncomingReceipt,
   onAddTransaction,
   onToast,
 }) => {
   const [sub, setSub] = useState<'chat' | 'sim'>('chat');
   const [input, setInput] = useState('');
   const [busy, setBusy] = useState(false);
+  const [listening, setListening] = useState(false);
   const [copiedId, setCopiedId] = useState<string | null>(null);
   const [messages, setMessages] = useState<AiMessage[]>(loadSavedMessages);
   const endRef = useRef<HTMLDivElement>(null);
+  const voiceRef = useRef<{ stop: () => void } | null>(null);
+  const receiptInputRef = useRef<HTMLInputElement>(null);
 
   // Purchase simulator state
   const [itemName, setItemName] = useState('Điện thoại mới');
@@ -121,6 +133,86 @@ export const AiScreen: React.FC<AiScreenProps> = ({
   useEffect(() => {
     void refreshRemoteAiConfig(settings.cloudApiBaseUrl);
   }, [settings.cloudApiBaseUrl]);
+
+  const runReceiptScan = async (imageBase64: string, mimeType: string, label = '📷 Quét ảnh hóa đơn / biên lai') => {
+    if (busy) return;
+    setSub('chat');
+    setBusy(true);
+    setMessages(prev => [...prev, { id: `u_${Date.now()}`, role: 'user', text: label }]);
+    try {
+      const res = await scanReceiptImage({
+        imageBase64,
+        mimeType,
+        accounts,
+        categories,
+        cloudApiBaseUrl: settings.cloudApiBaseUrl,
+        cloudToken: settings.cloudToken,
+      });
+      setMessages(prev => [
+        ...prev,
+        {
+          id: `a_${Date.now()}`,
+          role: 'assistant',
+          text: res.answer || res.analysis || 'Đã xử lý ảnh hóa đơn.',
+          commands: res.commands || [],
+        },
+      ]);
+    } catch {
+      onToast('Không thể quét hóa đơn lúc này.');
+    } finally {
+      setBusy(false);
+    }
+  };
+
+  useEffect(() => {
+    if (incomingReceipt?.imageBase64) {
+      const { imageBase64, mimeType } = incomingReceipt;
+      onConsumeIncomingReceipt?.();
+      void runReceiptScan(imageBase64, mimeType || 'image/jpeg', '📲 Ảnh biên lai được chia sẻ vào LTMsav');
+    }
+  }, [incomingReceipt]);
+
+  useEffect(() => () => { voiceRef.current?.stop(); }, []);
+
+  const toggleVoice = () => {
+    if (listening) {
+      voiceRef.current?.stop();
+      setListening(false);
+      return;
+    }
+    if (!isVoiceSupported()) {
+      onToast('Thiết bị chưa hỗ trợ nhận diện giọng nói vi-VN.');
+      return;
+    }
+    setListening(true);
+    const handle = startVoiceRecognition({
+      lang: 'vi-VN',
+      onInterim: (t) => setInput(t),
+      onFinal: (t) => {
+        setInput(t);
+        setListening(false);
+      },
+      onError: (msg) => {
+        setListening(false);
+        onToast(msg);
+      },
+      onEnd: () => setListening(false),
+    });
+    if (!handle) setListening(false);
+    voiceRef.current = handle;
+  };
+
+  const handleReceiptPick = async (e: React.ChangeEvent<HTMLInputElement>) => {
+    const file = e.target.files?.[0];
+    e.target.value = '';
+    if (!file) return;
+    try {
+      const { imageBase64, mimeType } = await compressImageFileToBase64(file);
+      await runReceiptScan(imageBase64, mimeType, `📷 Quét hóa đơn: ${file.name}`);
+    } catch (err: any) {
+      onToast(err?.message || 'Không đọc được ảnh hóa đơn.');
+    }
+  };
 
   useEffect(() => {
     if (sub === 'chat') {
@@ -474,27 +566,58 @@ export const AiScreen: React.FC<AiScreenProps> = ({
             <div ref={endRef} />
           </div>
 
-          {/* Glass Composer */}
+          {/* Glass Composer + VoiceAtlas Mic + Receipt Scan */}
           <form
             onSubmit={e => {
               e.preventDefault();
               void sendMessage();
             }}
-            className="flex items-center gap-2 pt-1 pb-6"
+            className="flex items-center gap-1.5 pt-1 pb-6"
           >
+            <input
+              ref={receiptInputRef}
+              type="file"
+              accept="image/*"
+              capture="environment"
+              onChange={handleReceiptPick}
+              className="hidden"
+            />
+            <button
+              type="button"
+              disabled={busy}
+              onClick={() => receiptInputRef.current?.click()}
+              aria-label="Quét hóa đơn hoặc ảnh chuyển khoản"
+              title="Quét hóa đơn / biên lai"
+              className="lg-orb shrink-0 fg-press"
+              style={{ width: 42, height: 42 }}
+            >
+              <Camera size={17} />
+            </button>
+            <button
+              type="button"
+              disabled={busy}
+              onClick={toggleVoice}
+              data-listening={listening || undefined}
+              aria-label={listening ? 'Dừng ghi giọng nói' : 'Nhập bằng giọng nói tiếng Việt'}
+              title="Nhập giọng nói (vi-VN)"
+              className="lg-orb fg-voice-btn shrink-0 fg-press"
+              style={{ width: 42, height: 42 }}
+            >
+              {listening ? <MicOff size={17} /> : <Mic size={17} />}
+            </button>
             <input
               value={input}
               onChange={e => setInput(e.target.value)}
-              placeholder="Hỏi bất cứ điều gì hoặc ghi thu chi..."
-              className="lg-input flex-1"
+              placeholder={listening ? 'Đang nghe tiếng Việt...' : 'Hỏi, nói hoặc quét hóa đơn...'}
+              className="lg-input flex-1 min-w-0"
               style={{ borderRadius: 999 }}
             />
             <button
               type="submit"
               disabled={busy || !input.trim()}
               aria-label="Gửi"
-              className="lg-orb lg-orb-primary shrink-0"
-              style={{ width: 44, height: 44 }}
+              className="lg-orb lg-orb-primary shrink-0 fg-press"
+              style={{ width: 42, height: 42 }}
             >
               <Send size={17} />
             </button>

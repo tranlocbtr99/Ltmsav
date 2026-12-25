@@ -65,6 +65,8 @@ interface HomeScreenProps {
   transactions: Transaction[];
   investments: InvestmentHolding[];
   pendingBankCount: number;
+  forecastMinBalance?: number;
+  forecastAlertCount?: number;
   assetsHidden: boolean;
   onToggleHidden: () => void;
   onOpenAdd: () => void;
@@ -95,6 +97,8 @@ export const HomeScreen: React.FC<HomeScreenProps> = ({
   transactions,
   investments,
   pendingBankCount,
+  forecastMinBalance,
+  forecastAlertCount = 0,
   assetsHidden,
   onToggleHidden,
   onOpenAdd,
@@ -285,6 +289,27 @@ export const HomeScreen: React.FC<HomeScreenProps> = ({
 
   return (
     <div className="space-y-4 lg-enter">
+      {/* 0. AeroIsland Floating Alert Pill for Pending Bank Notifications */}
+      {pendingBankCount > 0 && (
+        <button
+          type="button"
+          onClick={onOpenPending}
+          className="fg-island"
+        >
+          <span className="inline-flex items-center gap-2 min-w-0">
+            <span className="w-6 h-6 rounded-full bg-rose-500 text-white flex items-center justify-center shrink-0">
+              <BellRing size={13} />
+            </span>
+            <span className="text-[12.5px] font-bold truncate">
+              {pendingBankCount} biến động ngân hàng chờ duyệt
+            </span>
+          </span>
+          <span className="text-[11px] font-bold px-2.5 py-0.5 rounded-full bg-white/15 shrink-0">
+            Duyệt →
+          </span>
+        </button>
+      )}
+
       {/* 1. Centered Revolut / iOS 26 Clear Glass Hero */}
       <GlassPanel padded className="text-center space-y-2 relative">
         <button
@@ -515,6 +540,35 @@ export const HomeScreen: React.FC<HomeScreenProps> = ({
             </div>
           </div>
         </GlassPanel>
+      )}
+
+      {/* 4b. FrostForecast 30-day Cashflow Card */}
+      {typeof forecastMinBalance === 'number' && !assetsHidden && (
+        <button
+          type="button"
+          onClick={() => onNavigate('plan')}
+          className="w-full text-left fg-press"
+        >
+          <GlassPanel padded className="flex items-center justify-between gap-3">
+            <div className="min-w-0">
+              <p className="text-[11px] font-semibold uppercase tracking-wider text-[var(--fg-muted)]">
+                Dự báo dòng tiền 30 ngày
+              </p>
+              <p className="text-[15px] font-extrabold tabular-nums mt-0.5" style={{ color: forecastMinBalance < 0 ? 'var(--expense)' : 'var(--fg)' }}>
+                Thấp nhất: {formatVnd(forecastMinBalance)}
+              </p>
+            </div>
+            <span
+              className="text-[11px] font-bold px-2.5 py-1 rounded-full shrink-0"
+              style={{
+                background: forecastAlertCount > 0 ? 'rgba(225,29,72,0.14)' : 'rgba(5,150,105,0.14)',
+                color: forecastAlertCount > 0 ? 'var(--expense)' : 'var(--income)',
+              }}
+            >
+              {forecastAlertCount > 0 ? `${forecastAlertCount} cảnh báo` : 'An toàn →'}
+            </span>
+          </GlassPanel>
+        </button>
       )}
 
       {/* 5. Recent Transactions Glass Sheet */}
