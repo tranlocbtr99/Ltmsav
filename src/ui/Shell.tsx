@@ -137,7 +137,9 @@ export const FloatingDock: React.FC<{
               <Icon size={19} strokeWidth={active ? 2.2 : 1.8} />
               <span>{item.label}</span>
               {item.id === 'ledger' && pendingCount > 0 && (
-                <span className="absolute top-1.5 right-3 w-2 h-2 rounded-full bg-[var(--expense)]" />
+                <span className="absolute top-1 right-2 min-w-[16px] h-4 px-1 rounded-full bg-[var(--expense)] text-white text-[9.5px] font-extrabold leading-none flex items-center justify-center tabular-nums shadow-sm">
+                  {pendingCount > 9 ? '9+' : pendingCount}
+                </span>
               )}
             </button>
           );

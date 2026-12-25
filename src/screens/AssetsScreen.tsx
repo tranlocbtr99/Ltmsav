@@ -12,6 +12,9 @@ import {
   ArrowDownLeft,
   ArrowUpRight,
   Coins,
+  ChevronLeft,
+  ChevronRight,
+  Rotate3D,
 } from 'lucide-react';
 import { Account, AccountType, DebtOrLoan, InvestmentHolding } from '../types';
 import { summarizePortfolio } from '../services/portfolioCalc';
@@ -84,6 +87,8 @@ export const AssetsScreen: React.FC<AssetsScreenProps> = ({
   const [addDebtOpen, setAddDebtOpen] = useState(false);
   const [payDebt, setPayDebt] = useState<DebtOrLoan | null>(null);
   const [payAmtStr, setPayAmtStr] = useState('');
+  const [cardIdx, setCardIdx] = useState(0);
+  const [cardFlipped, setCardFlipped] = useState(false);
 
   // New Account form
   const [accName, setAccName] = useState('');
@@ -247,6 +252,125 @@ export const AssetsScreen: React.FC<AssetsScreenProps> = ({
 
       {sub === 'wallets' && (
         <div className="space-y-3">
+          {/* LustreWallet Interactive Stacked / Flippable Card Deck */}
+          {activeAccounts.length > 0 && (() => {
+            const safeIdx = cardIdx % activeAccounts.length;
+            const currentAcc = activeAccounts[safeIdx];
+            const cardGrads: Record<AccountType, string> = {
+              bank: 'linear-gradient(135deg, #0369a1, #1d4ed8 58%, #38bdf8)',
+              cash: 'linear-gradient(135deg, #047857, #059669 58%, #34d399)',
+              savings: 'linear-gradient(135deg, #6d28d9, #7c3aed 58%, #c084fc)',
+              wallet: 'linear-gradient(135deg, #be185d, #db2777 58%, #fb7185)',
+              credit: 'linear-gradient(135deg, #0f172a, #1e293b 58%, #475569)',
+            };
+            const shiftCard = (step: number) => {
+              setCardIdx(i => (i + step + activeAccounts.length) % activeAccounts.length);
+              setCardFlipped(false);
+            };
+            return (
+              <div className="space-y-2">
+                <div className="fg-lustre-stage">
+                  <div
+                    className="fg-lustre-stack"
+                    onPointerMove={(e) => {
+                      if (window.matchMedia?.('(prefers-reduced-motion: reduce)').matches) return;
+                      const el = e.currentTarget;
+                      const r = el.getBoundingClientRect();
+                      el.style.setProperty('--foil', `${(100 * (e.clientX - r.left)) / r.width}%`);
+                      el.style.setProperty('--tilt', `${((e.clientX - r.left - r.width / 2) / r.width) * 5}deg`);
+                    }}
+                    onPointerLeave={(e) => e.currentTarget.style.setProperty('--tilt', '0deg')}
+                  >
+                    {activeAccounts.slice(0, 3).map((_, k) => {
+                      if (k === 0) return null;
+                      const ghostAcc = activeAccounts[(safeIdx + k) % activeAccounts.length];
+                      return (
+                        <div
+                          key={ghostAcc.id}
+                          className="fg-lustre-ghost"
+                          style={{
+                            zIndex: 3 - k,
+                            transform: `translateY(${-k * 10}px) scale(${1 - k * 0.05})`,
+                            background: cardGrads[ghostAcc.type] || cardGrads.bank,
+                            opacity: 0.72 - k * 0.16,
+                          }}
+                        />
+                      );
+                    })}
+                    <button
+                      type="button"
+                      onClick={() => setCardFlipped(f => !f)}
+                      aria-label={`Lật thẻ ${currentAcc.name}`}
+                      aria-pressed={cardFlipped}
+                      className="fg-lustre-flip w-full h-full text-left text-white"
+                      style={{ zIndex: 4, ['--flip' as any]: cardFlipped ? 1 : 0 }}
+                    >
+                      <div className="fg-lustre-face" style={{ background: cardGrads[currentAcc.type] || cardGrads.bank }}>
+                        <div className="flex items-center justify-between gap-2">
+                          <span className="inline-flex items-center gap-1.5 text-[11.5px] font-semibold uppercase tracking-wider text-white/90">
+                            <AccIcon type={currentAcc.type} /> {ACC_LABEL[currentAcc.type]}
+                          </span>
+                          <span className="inline-flex items-center gap-1 text-[10.5px] font-semibold text-white/80">
+                            <Rotate3D size={14} /> Chạm để lật
+                          </span>
+                        </div>
+                        <div>
+                          <p className="text-[13px] font-semibold text-white/90 truncate">{currentAcc.name}</p>
+                          <p className="text-[26px] font-extrabold tracking-tight tabular-nums mt-0.5 truncate">
+                            {formatVnd(currentAcc.balance, assetsHidden)}
+                          </p>
+                        </div>
+                        <div className="flex items-center justify-between text-[11px] font-medium text-white/85 tabular-nums">
+                          <span>{currentAcc.bankName || currentAcc.currency || 'VND'}</span>
+                          <span>{currentAcc.accountNumber ? `•••• ${currentAcc.accountNumber.slice(-4)}` : `${safeIdx + 1}/${activeAccounts.length}`}</span>
+                        </div>
+                      </div>
+                      <div className="fg-lustre-face fg-lustre-back" style={{ background: 'linear-gradient(135deg, #0f172a, #1e293b)' }}>
+                        <div className="flex items-center justify-between text-[11.5px] font-bold text-white/85">
+                          <span>Chi tiết · {currentAcc.name}</span>
+                          <Rotate3D size={14} />
+                        </div>
+                        <div className="space-y-1 text-[12px] text-white/90 tabular-nums">
+                          {currentAcc.bankName && <p>Ngân hàng: <strong>{currentAcc.bankName}</strong></p>}
+                          {currentAcc.accountNumber && <p>Số TK: <strong>{currentAcc.accountNumber}</strong></p>}
+                          {currentAcc.type === 'credit' && (
+                            <>
+                              {currentAcc.creditLimit && <p>Hạn mức: <strong>{formatVnd(currentAcc.creditLimit, assetsHidden)}</strong></p>}
+                              <p>Sao kê: ngày {currentAcc.statementDay || '—'} · Hạn trả: ngày {currentAcc.paymentDueDay || '—'}</p>
+                            </>
+                          )}
+                          {currentAcc.type === 'savings' && (
+                            <>
+                              <p>Lãi suất: <strong>{currentAcc.interestRate || 0}%/năm</strong> · Kỳ hạn: {currentAcc.termMonths || '—'} tháng</p>
+                              {currentAcc.maturityDate && <p>Đáo hạn: <strong>{currentAcc.maturityDate}</strong></p>}
+                            </>
+                          )}
+                          {currentAcc.type !== 'credit' && currentAcc.type !== 'savings' && !currentAcc.accountNumber && (
+                            <p className="text-white/75">Bấm "Chỉnh sửa" bên dưới để thêm tên ngân hàng & 4 số cuối giúp tự khớp thông báo.</p>
+                          )}
+                        </div>
+                        <span className="text-[10.5px] text-white/60">LTMsav · Lustre Wallet</span>
+                      </div>
+                    </button>
+                  </div>
+                </div>
+                {activeAccounts.length > 1 && (
+                  <div className="flex items-center justify-center gap-3">
+                    <GlassButton size="sm" onClick={() => shiftCard(-1)} aria-label="Thẻ trước">
+                      <ChevronLeft size={14} />
+                    </GlassButton>
+                    <span className="text-[11.5px] font-semibold text-[var(--fg-muted)] tabular-nums">
+                      {safeIdx + 1} / {activeAccounts.length}
+                    </span>
+                    <GlassButton size="sm" onClick={() => shiftCard(1)} aria-label="Thẻ sau">
+                      <ChevronRight size={14} />
+                    </GlassButton>
+                  </div>
+                )}
+              </div>
+            );
+          })()}
+
           {creditUtils.length > 0 && (
             <GlassPanel padded className="space-y-2">
               <p className="text-[12.5px] font-bold text-[var(--fg)]">Hạn mức thẻ tín dụng</p>

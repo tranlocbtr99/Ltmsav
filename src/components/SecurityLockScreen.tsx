@@ -174,7 +174,7 @@ export const SecurityLockScreen: React.FC<SecurityLockScreenProps> = ({
               key={num}
               type="button"
               onClick={() => handleKeyPress(num.toString())}
-              className="h-16 rounded-2xl bg-slate-900/90 border border-slate-800/80 hover:bg-slate-800 active:scale-95 text-xl font-bold text-white shadow-sm flex items-center justify-center transition"
+              className="fg-pin-key h-16 rounded-2xl text-xl font-bold text-white flex items-center justify-center"
             >
               {num}
             </button>
@@ -184,7 +184,7 @@ export const SecurityLockScreen: React.FC<SecurityLockScreenProps> = ({
           <button
             type="button"
             onClick={triggerBiometricAuth}
-            className="h-16 rounded-2xl bg-slate-900/60 border border-slate-800/80 hover:bg-slate-800 active:scale-95 text-emerald-400 flex flex-col items-center justify-center transition"
+            className="fg-pin-key h-16 rounded-2xl text-emerald-400 flex flex-col items-center justify-center"
             title={t('scanBiometricTitle')}
           >
             <Fingerprint className="w-6 h-6" />
@@ -204,7 +204,7 @@ export const SecurityLockScreen: React.FC<SecurityLockScreenProps> = ({
           <button
             type="button"
             onClick={handleDelete}
-            className="h-16 rounded-2xl bg-slate-900/60 border border-slate-800/80 hover:bg-slate-800 active:scale-95 text-slate-400 hover:text-white flex items-center justify-center transition"
+            className="fg-pin-key h-16 rounded-2xl text-slate-300 hover:text-white flex items-center justify-center"
             title={t('backspace')}
           >
             <Delete className="w-6 h-6" />
