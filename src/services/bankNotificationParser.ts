@@ -74,11 +74,15 @@ const HARD_IGNORE_RE = /\b(otp|mã xác thực|ma xac thuc|mã đăng nhập|ma 
 // Promotional words only ignored if there is NO explicit transaction sign/balance/verb
 const PROMO_IGNORE_RE = /\b(khuyến mãi|khuyen mai|voucher|ưu đãi|uu dai|cashback program|quảng cáo|giảm giá|giam gia)\b/i;
 
-const SIGNED_AMOUNT_RE = /(?:^|[\s(:;,])([+\-\u2212])\s*(\d{1,3}(?:[.,]\d{3})+|\d+)\s*(vnd|vnđ|đ|d\b)?(?![\d/\-:])/gi;
+// Match ONLY attached signs (+500,000 / -55,000 / −55.000) or signs directly after ":", "(", "[", ";", "|"
+// Do NOT match spaced punctuation dashes like "Thông báo biến động - 500,000 VND" or "MBBank - 500.000đ"
+const SIGNED_AMOUNT_RE = /(?:(?:^|[\s(:;\[,|])([+\-\u2212])(\d{1,3}(?:[.,]\d{3})+|\d+)|([:;(\[|])\s*([+\-\u2212])\s+(\d{1,3}(?:[.,]\d{3})+|\d+))\s*(vnd|vnđ|đ|d\b)?(?![\d/\-:])/gi;
+
 const BALANCE_RE = /(?:sd|số dư khả dụng|so du kha dung|số dư|so du|bal(?:ance)?|còn lại|con lai)[:\s]*([+\-]?\s*\d{1,3}(?:[.,]\d{3})+|\d+)\s*(?:vnd|vnđ|đ)?/i;
 
-const INCOME_VERBS_RE = /(?:nhận được|nhan duoc|nhận tiền|nhan tien|được cộng|duoc cong|cộng tiền|ghi có|ghi co|nạp tiền thành công|nap tien thanh cong|nạp thành công|nap thanh cong|hoàn tiền|hoan tien|chuyển đến|chuyen den|tài khoản tăng|tai khoan tang|tk tăng|\btăng\b)/i;
-const EXPENSE_VERBS_RE = /(?:thanh toán|thanh toan|chuyển tiền|chuyen tien|chuyển khoản|chuyen khoan|bị trừ|bi tru|trừ tiền|tru tien|ghi nợ|ghi no|rút tiền|rut tien|tài khoản giảm|tai khoan giam|tk giảm|\bgiảm\b|chi tiêu|mua hàng|giao dịch thẻ|đã trả|da tra)/i;
+const INCOME_VERBS_RE = /(?:nhận được|nhan duoc|nhận tiền|nhan tien|đã nhận|da nhan|vừa nhận|vua nhan|tiền về|tien ve|chuyển đến|chuyen den|chuyển khoản đến|chuyen khoan den|chuyển tiền đến|chuyen tien den|chuyển tiền cho bạn|chuyen tien cho ban|được cộng|duoc cong|cộng tiền|cong tien|ghi có|ghi co|số dư tăng|so du tang|tài khoản tăng|tai khoan tang|tk tăng|tăng thêm|tang them|nạp tiền thành công|nap tien thanh cong|nạp thành công|nap thanh cong|hoàn tiền|hoan tien|\bcredit\b)/i;
+
+const EXPENSE_VERBS_RE = /(?:bị trừ|bi tru|trừ tiền|tru tien|ghi nợ|ghi no|số dư giảm|so du giam|tài khoản giảm|tai khoan giam|tk giảm|giảm đi|giam di|thanh toán thành công|thanh toan thanh cong|đã thanh toán|da thanh toan|thanh toán tại|thanh toan tai|thanh toán cho|thanh toan cho|chuyển tiền thành công|chuyen tien thanh cong|chuyển khoản thành công|chuyen khoan thanh cong|chuyển đi|chuyen di|chuyển khoản đi|chuyen khoan di|đã chuyển|da chuyen|rút tiền|rut tien|chi tiêu|chi tieu|giao dịch thẻ|giao dich the|đã trả|da tra|\bdebit\b)/i;
 
 const UNSIGNED_AMOUNT_RE = /(\d{1,3}(?:[.,]\d{3})+|\d{4,})\s*(vnd|vnđ|đ|d\b)?(?![\d/\-:])/gi;
 
@@ -88,15 +92,23 @@ function parseVndDigits(raw: string): number {
   return Number.isSafeInteger(n) && n > 0 ? n : 0;
 }
 
+function stripMemo(text: string): string {
+  const parts = text.split(/(?:^|[\s|,.;])(?:nd|nội dung|noi dung|ref|memo|diễn giải|dien giai)\s*[:\-]/i);
+  return (parts[0] || text).trim();
+}
+
 function extractSignedAmount(text: string): { sign: '+' | '-'; amount: number } | null {
   let best: { sign: '+' | '-'; amount: number; score: number } | null = null;
   for (const m of text.matchAll(SIGNED_AMOUNT_RE)) {
-    const sign: '+' | '-' = m[1] === '+' ? '+' : '-';
-    const rawDigits = m[2];
-    const currency = m[3];
+    const rawSign = m[1] || m[4];
+    const rawDigits = m[2] || m[5];
+    const currency = m[6];
+    if (!rawSign || !rawDigits) continue;
+    const sign: '+' | '-' = rawSign === '+' ? '+' : '-';
+
     // Skip balance values that might carry a sign
     const startIdx = m.index ?? 0;
-    const prefix = text.slice(Math.max(0, startIdx - 14), startIdx).toLowerCase();
+    const prefix = text.slice(Math.max(0, startIdx - 20), startIdx).toLowerCase();
     if (/(?:sd|số dư|so du|bal|còn lại|con lai)[:\s]*$/.test(prefix)) continue;
 
     const amount = parseVndDigits(rawDigits);
@@ -113,29 +125,34 @@ function extractSignedAmount(text: string): { sign: '+' | '-'; amount: number } 
   return best ? { sign: best.sign, amount: best.amount } : null;
 }
 
-function extractUnsignedAmountAndDirection(text: string, balanceRawIndex: number | null): { type: 'expense' | 'income'; amount: number } | null {
-  const hasIncome = INCOME_VERBS_RE.test(text);
-  const hasExpense = EXPENSE_VERBS_RE.test(text);
-  if (!hasIncome && !hasExpense) return null;
-
-  // Prefer income when explicitly stated "nhận được" / "được cộng" / "ghi có" / "hoàn tiền"
-  // unless an explicit expense phrase occurs before it
-  let type: 'expense' | 'income';
-  if (hasIncome && !hasExpense) type = 'income';
-  else if (hasExpense && !hasIncome) type = 'expense';
-  else {
-    const incIdx = text.search(INCOME_VERBS_RE);
-    const expIdx = text.search(EXPENSE_VERBS_RE);
-    type = incIdx >= 0 && incIdx < expIdx ? 'income' : 'expense';
+function detectDirectionFromVerbs(headerAndBody: string): 'expense' | 'income' | null {
+  const hasIncome = INCOME_VERBS_RE.test(headerAndBody);
+  const hasExpense = EXPENSE_VERBS_RE.test(headerAndBody);
+  if (hasIncome && !hasExpense) return 'income';
+  if (hasExpense && !hasIncome) return 'expense';
+  if (hasIncome && hasExpense) {
+    // Explicit strong income indicator beats ambiguous wording in headers
+    const incIdx = headerAndBody.search(INCOME_VERBS_RE);
+    const expIdx = headerAndBody.search(EXPENSE_VERBS_RE);
+    return incIdx >= 0 && incIdx <= expIdx ? 'income' : 'expense';
   }
+  return null;
+}
+
+function extractUnsignedAmountAndDirection(
+  headerAndBody: string,
+  balanceRawIndex: number | null
+): { type: 'expense' | 'income'; amount: number } | null {
+  const type = detectDirectionFromVerbs(headerAndBody);
+  if (!type) return null;
 
   let best: { amount: number; score: number } | null = null;
-  for (const m of text.matchAll(UNSIGNED_AMOUNT_RE)) {
+  for (const m of headerAndBody.matchAll(UNSIGNED_AMOUNT_RE)) {
     const idx = m.index ?? 0;
     // Skip digits inside the matched balance segment
     if (balanceRawIndex !== null && idx >= balanceRawIndex) continue;
 
-    const prefix = text.slice(Math.max(0, idx - 18), idx).toLowerCase();
+    const prefix = headerAndBody.slice(Math.max(0, idx - 18), idx).toLowerCase();
     // Skip account numbers, reference numbers, card digits, dates/times, balance prefixes
     if (/(?:tk|tài khoản|tai khoan|số tk|so tk|ref|mã gd|ma gd|ft|sd|số dư|so du|bal|còn lại|con lai|lúc|luc|thẻ|the)[\s.:#*xX]*$/.test(prefix)) {
       continue;
@@ -186,10 +203,8 @@ function suggestAccount(bankLabel: string, rawText: string, accounts: Account[])
   const lowBank = bankLabel.toLowerCase();
   const lowText = rawText.toLowerCase();
   const active = accounts.filter(a => !a.deletedAt);
-  // 1. Match last 4 digits of account number if present
   const last4 = active.find(a => a.accountNumber && a.accountNumber.length >= 4 && lowText.includes(a.accountNumber.slice(-4)));
   if (last4) return last4.id;
-  // 2. Match bank name or account name
   return active.find(
     a => (a.bankName && a.bankName.toLowerCase().includes(lowBank)) || a.name.toLowerCase().includes(lowBank)
   )?.id;
@@ -238,20 +253,36 @@ export function parseBankNotification(
   const combined = `${input.title || ''} ${input.text || ''}`.trim();
   if (!combined || HARD_IGNORE_RE.test(combined)) return null;
 
+  const headerAndBody = stripMemo(combined);
   const balMatch = BALANCE_RE.exec(combined);
-  const balanceRawIndex = balMatch ? balMatch.index : null;
+  const balanceRawIndexInHeader = balMatch && headerAndBody.includes(balMatch[0])
+    ? headerAndBody.indexOf(balMatch[0])
+    : null;
   const balanceAfter = balMatch ? parseVndDigits(balMatch[1]) : undefined;
 
-  // 1. Prefer explicit signed amount (+/-)
+  // 1. Prefer attached signed amount (+/-) inside headerAndBody (never tricked by memo text)
   let type: 'expense' | 'income' | null = null;
   let amount = 0;
-  const signedMatch = extractSignedAmount(combined);
+  const signedMatch = extractSignedAmount(headerAndBody);
+  const verbDirection = detectDirectionFromVerbs(headerAndBody);
+
   if (signedMatch) {
-    type = signedMatch.sign === '+' ? 'income' : 'expense';
+    // If bank text explicitly has a strong income verb and no attached minus sign, honor income
+    if (verbDirection === 'income' && signedMatch.sign !== '-') {
+      type = 'income';
+    } else if (verbDirection === 'income' && signedMatch.sign === '-') {
+      // Defensive: attached minus only wins if NOT a stray separator; regex already excluded spaced dashes,
+      // but explicit "Số dư tăng" / "ghi có" in header still takes precedence over ambiguous hyphen.
+      type = /(?:số dư tăng|so du tang|tài khoản tăng|tai khoan tang|tk tăng|ghi có|ghi co|được cộng|duoc cong|cộng tiền|cong tien)/i.test(headerAndBody)
+        ? 'income'
+        : 'expense';
+    } else {
+      type = signedMatch.sign === '+' ? 'income' : 'expense';
+    }
     amount = signedMatch.amount;
   } else {
     // 2. Fallback to Vietnamese transaction verbs (MoMo, ZaloPay, TCB, VPBank, SMS alerts...)
-    const unsignedMatch = extractUnsignedAmountAndDirection(combined, balanceRawIndex);
+    const unsignedMatch = extractUnsignedAmountAndDirection(headerAndBody, balanceRawIndexInHeader);
     if (unsignedMatch) {
       type = unsignedMatch.type;
       amount = unsignedMatch.amount;

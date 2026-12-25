@@ -117,3 +117,45 @@ test('computes deterministic dedup hash within 120s window', () => {
   const h2 = computeDedupHash('com.VCB', 50_000, '2026-12-25T10:00:50.000Z', 'SD -50,000 VND');
   assert.equal(h1, h2);
 });
+
+test('classifies income correctly even with spaced dash separator or expense words in memo', () => {
+  const spacedDash = parseBankNotification({
+    packageName: 'com.mbmobile',
+    title: 'Thông báo biến động',
+    text: 'Thông báo biến động - 500,000 VND. Số dư tăng 500,000 VND. SD: 2,500,000 VND',
+    receivedAt: nowIso,
+  }, accounts, categories);
+  assert.ok(spacedDash);
+  assert.equal(spacedDash.type, 'income');
+  assert.equal(spacedDash.amount, 500_000);
+
+  const memoTrap1 = parseBankNotification({
+    packageName: 'vn.com.techcombank.bb.app',
+    title: 'Chuyển khoản',
+    text: 'Bạn vừa nhận được 200.000đ từ TRAN VAN B. ND: thanh toán tiền cơm',
+    receivedAt: nowIso,
+  }, accounts, categories);
+  assert.ok(memoTrap1);
+  assert.equal(memoTrap1.type, 'income');
+  assert.equal(memoTrap1.amount, 200_000);
+
+  const memoTrap2 = parseBankNotification({
+    packageName: 'com.vnpay.bidv',
+    title: 'BIDV',
+    text: 'TK 1234 được ghi có 1,200,000 VND. ND: chuyển tiền mua hàng',
+    receivedAt: nowIso,
+  }, accounts, categories);
+  assert.ok(memoTrap2);
+  assert.equal(memoTrap2.type, 'income');
+  assert.equal(memoTrap2.amount, 1_200_000);
+
+  const memoTrap3 = parseBankNotification({
+    packageName: 'com.VCB',
+    title: 'Vietcombank',
+    text: 'Số dư tăng 80.000đ. Nội dung: trả tiền cà phê',
+    receivedAt: nowIso,
+  }, accounts, categories);
+  assert.ok(memoTrap3);
+  assert.equal(memoTrap3.type, 'income');
+  assert.equal(memoTrap3.amount, 80_000);
+});
