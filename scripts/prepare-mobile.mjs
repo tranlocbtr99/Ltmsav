@@ -21,8 +21,70 @@ fs.mkdirSync(java,{recursive:true});
 for(const file of fs.readdirSync('mobile/custom_android')) if(file.endsWith('.java')) fs.copyFileSync(path.join('mobile/custom_android',file),path.join(java,file));
 const manifest=`${app}/src/main/AndroidManifest.xml`;
 let xml=fs.readFileSync(manifest,'utf8');
-if(!xml.includes('android.permission.USE_BIOMETRIC')) xml=xml.replace('    <application','    <uses-permission android:name="android.permission.USE_BIOMETRIC" />\n    <application');
+
+// Inject required permissions safely regardless of indentation
+const requiredPermissions = [
+  'android.permission.USE_BIOMETRIC',
+  'android.permission.POST_NOTIFICATIONS',
+  'android.permission.REQUEST_INSTALL_PACKAGES',
+];
+for (const perm of requiredPermissions) {
+  if (!xml.includes(perm)) {
+    xml = xml.replace(/<application\b/, `<uses-permission android:name="${perm}" />\n    <application`);
+  }
+}
+
+// Inject BankNotificationListenerService and ReminderReceiver before closing </application>
+const servicesToInject = [];
+if (!xml.includes('BankNotificationListenerService')) {
+  servicesToInject.push(`        <service
+            android:name=".BankNotificationListenerService"
+            android:label="LTMsav Bank Alert Reader"
+            android:permission="android.permission.BIND_NOTIFICATION_LISTENER_SERVICE"
+            android:exported="true">
+            <intent-filter>
+                <action android:name="android.service.notification.NotificationListenerService" />
+            </intent-filter>
+        </service>`);
+}
+if (!xml.includes('ReminderReceiver')) {
+  servicesToInject.push(`        <receiver
+            android:name=".ReminderReceiver"
+            android:exported="false" />`);
+}
+if (servicesToInject.length > 0) {
+  if (!/<\/application>/.test(xml)) throw Error('Missing </application> in AndroidManifest.xml');
+  xml = xml.replace(/<\/application>/, `${servicesToInject.join('\n')}\n    </application>`);
+}
+
+// Inject ACTION_SEND image/* intent-filter into MainActivity for receipt scanning
+if (!xml.includes('android.intent.action.SEND')) {
+  const sendFilter = `            <intent-filter>
+                <action android:name="android.intent.action.SEND" />
+                <category android:name="android.intent.category.DEFAULT" />
+                <data android:mimeType="image/*" />
+            </intent-filter>
+        </activity>`;
+  xml = xml.replace(/(<activity[^>]*MainActivity[\s\S]*?)<\/activity>/, `$1${sendFilter}`);
+}
+
 fs.writeFileSync(manifest,xml);
+// Ensure FileProvider file_paths.xml allows serving cached OTA APKs
+const xmlDir = `${app}/src/main/res/xml`;
+const filePathsXml = `${xmlDir}/file_paths.xml`;
+fs.mkdirSync(xmlDir, { recursive: true });
+if (fs.existsSync(filePathsXml)) {
+  let fp = fs.readFileSync(filePathsXml, 'utf8');
+  if (!fp.includes('ltmsav_ota')) {
+    fp = fp.replace(/<\/paths>/, '    <cache-path name="ltmsav_ota" path="ota/" />\n</paths>');
+    fs.writeFileSync(filePathsXml, fp);
+  }
+} else {
+  fs.writeFileSync(
+    filePathsXml,
+    `<?xml version="1.0" encoding="utf-8"?>\n<paths xmlns:android="http://schemas.android.com/apk/res/android">\n    <external-path name="my_images" path="." />\n    <cache-path name="my_cache_images" path="." />\n    <cache-path name="ltmsav_ota" path="ota/" />\n</paths>\n`
+  );
+}
 if(fs.existsSync('google-services.json')) {
   fs.copyFileSync('google-services.json', `${app}/google-services.json`);
 }

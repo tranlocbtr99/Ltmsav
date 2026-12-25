@@ -1,0 +1,24 @@
+{
+  "$schema": "node_modules/wrangler/config-schema.json",
+  "name": "ltmsav-api",
+  "main": "src/index.ts",
+  "compatibility_date": "2026-12-20",
+  "observability": {
+    "enabled": true,
+    "traces": {
+      "enabled": true
+    }
+  },
+  "vars": {
+    "APP_NAME": "LTMsav",
+    "MAX_BACKUP_BYTES": "4194304",
+    "AI_DAILY_QUOTA": "40"
+  },
+  "d1_databases": [
+    {
+      "binding": "DB",
+      "database_name": "ltmsav_db",
+      "database_id": "adf3332a-3fa3-4f03-9644-5886732e1c3d"
+    }
+  ]
+}
