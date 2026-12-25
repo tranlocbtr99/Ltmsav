@@ -1,427 +1,529 @@
-import React, { useEffect, useRef, useState } from 'react';
-import {
-  Download,
-  Upload,
-  Lock,
-  Sparkles,
-  Sun,
-  Moon,
-  Tag,
-  RotateCcw,
-  ShieldCheck,
-  ChevronRight,
-  Fingerprint,
-  ArrowDownToLine,
-  Heart,
-  Info,
-  Copy,
-  Check,
-  Mail,
-} from 'lucide-react';
-import { Account, AppSettings, Category, CategoryActions, Transaction } from '../types';
-import { CloudProfileSection } from '../components/CloudProfileSection';
-import { ShareBalanceSection } from '../components/ShareBalanceSection';
-import { CategoryManager } from '../components/CategoryManager';
-import { checkAppUpdate, AppUpdateInfo } from '../services/updateManager';
-import { GlassButton, GlassPanel, Row, SectionLabel, Sheet } from '../ui/glass';
-import { EditorialBanner } from '../ui/Artwork';
-import release from '../../release.json';
+import React, { useEffect, useId, useState } from 'react';
+import { X, Plus, RotateCcw, BookmarkPlus } from 'lucide-react';
+import { confirmAction } from './Confirmation';
+import { DateField } from './DateField';
+import { IOSSelect } from './IOSSelect';
+import { CategoryPicker } from './CategoryPicker';
+import { localDateKey } from '../services/recurrence';
+import { categoryTypeFor } from '../services/categoryCatalog';
+import { useDialogFocus } from '../hooks/useDialogFocus';
+import { Account, Category, CategoryActions, Transaction, TransactionType } from '../types';
+import { useLanguage } from '../contexts/LanguageContext';
+import { GlassTabs } from '../ui/glass';
 
-interface ProfileScreenProps extends CategoryActions {
-  settings: AppSettings;
-  categories: Category[];
+interface AddTransactionModalProps extends CategoryActions {
   accounts: Account[];
-  transactions: Transaction[];
-  isDark: boolean;
-  onUpdateSettings: (s: AppSettings) => void;
-  onToggleTheme: () => void;
-  onExportBackup: () => void;
-  onGetBackupJson: () => string;
-  onImportBackup: (json: string) => { success: boolean; message: string };
-  onResetData: () => void;
-  onLockAppNow: () => void;
-  onToast: (msg: string) => void;
+  categories: Category[];
+  isOpen: boolean;
+  onClose: () => void;
+  onAdd: (tx: Omit<Transaction, 'id' | 'createdAt'>) => void;
 }
 
-export const ProfileScreen: React.FC<ProfileScreenProps> = ({
-  settings,
-  categories,
+const AMOUNT_SHORTCUTS = [20000, 50000, 100000, 200000, 500000, 1000000];
+const TEMPLATE_KEY = 'ltmsav_tx_templates_v1';
+
+interface TxTemplateItem {
+  id: string;
+  label: string;
+  type: TransactionType;
+  amount: number;
+  accountId: string;
+  categoryId: string;
+  description: string;
+}
+
+function loadTemplates(): TxTemplateItem[] {
+  try {
+    const raw = localStorage.getItem(TEMPLATE_KEY);
+    const parsed = raw ? JSON.parse(raw) : [];
+    return Array.isArray(parsed) ? parsed.slice(0, 12) : [];
+  } catch {
+    return [];
+  }
+}
+
+export const AddTransactionModal: React.FC<AddTransactionModalProps> = ({
   accounts,
-  transactions,
-  isDark,
-  onUpdateSettings,
-  onToggleTheme,
-  onExportBackup,
-  onGetBackupJson,
-  onImportBackup,
-  onResetData,
-  onLockAppNow,
-  onToast,
-  ...categoryActions
+  categories,
+  onCreateCategory,
+  onUpdateCategory,
+  onDeleteCategory,
+  isOpen,
+  onClose,
+  onAdd,
 }) => {
-  const fileRef = useRef<HTMLInputElement>(null);
-  const [aiSheet, setAiSheet] = useState(false);
-  const [catSheet, setCatSheet] = useState(false);
-  const [pinSheet, setPinSheet] = useState(false);
-  const [supportSheet, setSupportSheet] = useState(false);
-  const [supportCopied, setSupportCopied] = useState(false);
-  const [otaChecking, setOtaChecking] = useState(false);
-  const [otaStatus, setOtaStatus] = useState('');
-  const [otaInfo, setOtaInfo] = useState<AppUpdateInfo | null>(null);
-  const [otaSheet, setOtaSheet] = useState(false);
+  const { t } = useLanguage();
+  const formId = useId();
 
-  const [geminiKey, setGeminiKey] = useState(settings.geminiApiKey || '');
-  const [serverUrl, setServerUrl] = useState(settings.customServerUrl || '');
-  const [pinInput, setPinInput] = useState(settings.pinCode || '');
-  const [biometricEnabled, setBiometricEnabled] = useState(!!settings.biometricEnabled);
+  const [type, setType] = useState<TransactionType>('expense');
+  const [amount, setAmount] = useState<string>('');
+  const [accountId, setAccountId] = useState<string>(accounts[0]?.id || '');
+  const [targetAccountId, setTargetAccountId] = useState<string>(accounts[1]?.id || accounts[0]?.id || '');
+  const [categoryId, setCategoryId] = useState<string>(categories.find(c => c.type === 'expense')?.id || '');
+  const [date, setDate] = useState<string>(localDateKey(new Date()));
+  const [description, setDescription] = useState<string>('');
+  const [note, setNote] = useState<string>('');
+  const [person, setPerson] = useState<string>('');
+  const [submitError, setSubmitError] = useState('');
+  const [templates, setTemplates] = useState<TxTemplateItem[]>(loadTemplates);
 
-  const handleCheckOta = async () => {
-    if (otaChecking) return;
-    try {
-      setOtaChecking(true);
-      setOtaStatus('Đang kiểm tra phiên bản mới...');
-      const info = await checkAppUpdate(release.versionName);
-      setOtaInfo(info);
-      if (info.isUpdateAvailable) {
-        setOtaStatus(`Đã có bản mới v${info.latestVersion}!`);
-        setOtaSheet(true);
-      } else {
-        setOtaStatus(`Bạn đang dùng phiên bản mới nhất (v${release.versionName})`);
-        onToast('Bạn đang dùng phiên bản mới nhất.');
-      }
-    } catch {
-      setOtaStatus('Không thể kết nối máy chủ cập nhật.');
-      onToast('Không thể kết nối máy chủ cập nhật.');
-    } finally {
-      setOtaChecking(false);
+  const saveCurrentTemplate = () => {
+    if (numAmount <= 0 || !description.trim()) {
+      setSubmitError('Nhập số tiền và mô tả trước khi lưu mẫu.');
+      return;
     }
+    const item: TxTemplateItem = {
+      id: `tpl_${Date.now()}`,
+      label: description.trim().slice(0, 24),
+      type,
+      amount: numAmount,
+      accountId,
+      categoryId,
+      description: description.trim(),
+    };
+    const next = [item, ...templates.filter(x => x.label !== item.label)].slice(0, 8);
+    setTemplates(next);
+    try { localStorage.setItem(TEMPLATE_KEY, JSON.stringify(next)); } catch {}
+    setSubmitError('');
   };
 
-  const handleCopyBankAccount = () => {
-    navigator.clipboard?.writeText('4444444790');
-    setSupportCopied(true);
-    onToast('Đã sao chép số tài khoản 4444444790');
-    setTimeout(() => setSupportCopied(false), 1800);
+  const applyTemplate = (tpl: TxTemplateItem) => {
+    setType(tpl.type);
+    setAmount(String(tpl.amount));
+    if (accounts.some(a => a.id === tpl.accountId)) setAccountId(tpl.accountId);
+    if (tpl.categoryId) setCategoryId(tpl.categoryId);
+    setDescription(tpl.description);
+    setSubmitError('');
+  };
+
+  const removeTemplate = (id: string) => {
+    const next = templates.filter(x => x.id !== id);
+    setTemplates(next);
+    try { localStorage.setItem(TEMPLATE_KEY, JSON.stringify(next)); } catch {}
   };
 
   useEffect(() => {
-    setGeminiKey(settings.geminiApiKey || '');
-    setServerUrl(settings.customServerUrl || '');
-    setPinInput(settings.pinCode || '');
-    setBiometricEnabled(!!settings.biometricEnabled);
-  }, [settings.geminiApiKey, settings.customServerUrl, settings.pinCode, settings.biometricEnabled]);
+    if (isOpen) {
+      setAccountId(accounts[0]?.id || '');
+      setTargetAccountId(accounts[1]?.id || '');
+      setSubmitError('');
+    }
+  }, [isOpen, accounts]);
 
-  const handleFileImport = (e: React.ChangeEvent<HTMLInputElement>) => {
-    const file = e.target.files?.[0];
-    if (!file) return;
-    const reader = new FileReader();
-    reader.onload = () => {
-      if (typeof reader.result === 'string') onImportBackup(reader.result);
-    };
-    reader.readAsText(file);
-    e.target.value = '';
+  const requestClose = async () => {
+    if (!(amount || description || note || person) || (await confirmAction(t('discardTransactionDraft')))) {
+      onClose();
+    }
   };
 
+  const dialogRef = useDialogFocus(isOpen, requestClose);
+  if (!isOpen) return null;
+
+  const numAmount = Math.max(0, parseInt(amount.replace(/\D/g, ''), 10) || 0);
+  const selectedAccount = accounts.find(a => a.id === accountId);
+
+  const accentColor =
+    type === 'income'
+      ? 'var(--income)'
+      : type === 'transfer'
+      ? 'var(--accent)'
+      : type === 'lend'
+      ? 'var(--loan)'
+      : 'var(--expense)';
+
+  const handleQuickAdd = (delta: number) => {
+    setAmount(String(numAmount + delta));
+  };
+
+  const handleTypeChange = (newType: TransactionType) => {
+    setType(newType);
+    setCategoryId(categories.find(c => c.type === categoryTypeFor(newType))?.id || '');
+  };
+
+  const handleSubmit = (e: React.FormEvent) => {
+    e.preventDefault();
+    if (numAmount <= 0 || !Number.isSafeInteger(numAmount)) {
+      setSubmitError('Số tiền phải là số nguyên dương hợp lệ.');
+      return;
+    }
+    if (!accounts.some(a => a.id === accountId)) {
+      setSubmitError('Vui lòng chọn tài khoản nguồn hợp lệ.');
+      return;
+    }
+    if (
+      type === 'transfer' &&
+      (!targetAccountId || targetAccountId === accountId || !accounts.some(a => a.id === targetAccountId))
+    ) {
+      setSubmitError('Tài khoản nhận phải khác tài khoản nguồn.');
+      return;
+    }
+    if (type !== 'transfer' && !categories.some(c => c.id === categoryId && c.type === categoryTypeFor(type))) {
+      setSubmitError('Vui lòng chọn danh mục hợp lệ.');
+      return;
+    }
+    setSubmitError('');
+
+    try {
+      onAdd({
+        type,
+        amount: numAmount,
+        accountId,
+        targetAccountId: type === 'transfer' ? targetAccountId : undefined,
+        categoryId,
+        date,
+        description:
+          description.trim() ||
+          (type === 'transfer' ? t('transfer') : type === 'income' ? t('newIncome') : t('newExpense')),
+        note: note.trim() || undefined,
+        person: person.trim() || undefined,
+      });
+    } catch (error) {
+      setSubmitError(error instanceof Error ? error.message : String(error));
+      return;
+    }
+
+    onClose();
+    setAmount('');
+    setDescription('');
+    setNote('');
+    setPerson('');
+  };
+
+  const suggestions =
+    type === 'expense'
+      ? ['Cà phê ☕', 'Ăn trưa 🍜', 'Đi chợ 🛒', 'Đổ xăng ⛽', 'Mua sắm 🛍️', 'Tiền điện ⚡']
+      : type === 'income'
+      ? ['Lương 💵', 'Thưởng 🎁', 'Thu nợ 🔄', 'Bán hàng 📈']
+      : type === 'lend'
+      ? ['Cho bạn mượn 🤝', 'Tạm ứng 👥']
+      : ['Chuyển tiết kiệm 🏦', 'Rút tiền mặt 🏧'];
+
+  const ctaLabel =
+    type === 'income'
+      ? 'Ghi khoản thu'
+      : type === 'transfer'
+      ? 'Chuyển tiền'
+      : type === 'lend'
+      ? 'Ghi cho vay'
+      : 'Ghi khoản chi';
+
   return (
-    <div className="space-y-4 lg-enter">
-      <div className="pt-1">
-        <h1 className="text-[26px] font-bold tracking-[-0.03em] text-[var(--fg)]">Hồ sơ & Cài đặt</h1>
-      </div>
-
-      {/* Illustrated Brand Identity Card */}
-      <EditorialBanner
-        imageSrc="/illustrations/payment-banner.svg"
-        eyebrow="LTMsav Personal Finance"
-        title={settings.userProfile?.displayName || 'LTMsav Personal'}
-        subtitle={`v${release.versionName} · Offline-first · Schema v9`}
-        accent="linear-gradient(135deg, #0b2559, #0f4fb8)"
-        right={
-          <img
-            src="/logo.png"
-            alt="LTMsav"
-            className="w-12 h-12 rounded-2xl border border-white/40 bg-white/15 backdrop-blur-md p-1.5"
-          />
-        }
-      />
-
-      {/* LTMsav Cloud (D1 1-latest-backup + E2E AES-GCM-256) */}
-      <CloudProfileSection
-        settings={settings}
-        onUpdateSettings={onUpdateSettings}
-        onGetBackupJson={onGetBackupJson}
-        onRestoreBackupJson={onImportBackup}
-        onToast={onToast}
-      />
-
-      {/* Balance Sharing (Read-only link + @username) */}
-      <ShareBalanceSection
-        settings={settings}
-        accounts={accounts}
-        transactions={transactions}
-        onToast={onToast}
-      />
-
-      {/* Group 1: AI & Data */}
-      <div>
-        <SectionLabel>Trợ lý & Dữ liệu</SectionLabel>
-        <GlassPanel divided>
-          <Row
-            onClick={() => setAiSheet(true)}
-            icon={<Sparkles size={18} style={{ color: 'var(--accent)' }} />}
-            title="Cấu hình Gemini AI"
-            subtitle={settings.geminiApiKey ? 'Đã nhập API Key riêng' : 'Đang dùng Offline AI / Proxy'}
-            trailing={<ChevronRight size={16} className="text-[var(--fg-muted)]" />}
-          />
-          <Row
-            onClick={() => setCatSheet(true)}
-            icon={<Tag size={18} style={{ color: 'var(--accent-2)' }} />}
-            title="Quản lý danh mục"
-            subtitle={`${categories.length} danh mục thu/chi`}
-            trailing={<ChevronRight size={16} className="text-[var(--fg-muted)]" />}
-          />
-          <Row
-            onClick={onExportBackup}
-            icon={<Download size={18} style={{ color: 'var(--income)' }} />}
-            title="Xuất sao lưu JSON"
-            subtitle="Lưu vào Download/LTMsav trên Android"
-            trailing={<ChevronRight size={16} className="text-[var(--fg-muted)]" />}
-          />
-          <Row
-            onClick={() => fileRef.current?.click()}
-            icon={<Upload size={18} style={{ color: 'var(--accent)' }} />}
-            title="Khôi phục từ tệp JSON"
-            subtitle="Tự tạo bản snapshot an toàn trước khi nhập"
-            trailing={<ChevronRight size={16} className="text-[var(--fg-muted)]" />}
-          />
-        </GlassPanel>
-        <input ref={fileRef} type="file" accept=".json,application/json" className="hidden" onChange={handleFileImport} />
-      </div>
-
-      {/* Group 2: Security & Appearance */}
-      <div>
-        <SectionLabel>Giao diện & Bảo mật</SectionLabel>
-        <GlassPanel divided>
-          <Row
-            onClick={onToggleTheme}
-            icon={isDark ? <Sun size={18} style={{ color: 'var(--warning)' }} /> : <Moon size={18} style={{ color: 'var(--accent-2)' }} />}
-            title="Giao diện Liquid Glass"
-            subtitle={isDark ? 'Chế độ tối (Dark Glass)' : 'Chế độ sáng (Clear Light Glass)'}
-            trailing={<ChevronRight size={16} className="text-[var(--fg-muted)]" />}
-          />
-          <Row
-            onClick={() => setPinSheet(true)}
-            icon={<ShieldCheck size={18} style={{ color: 'var(--income)' }} />}
-            title="Khóa ứng dụng (PIN / Vân tay)"
-            subtitle={settings.securityEnabled ? 'Đang bật bảo vệ' : 'Chưa bật'}
-            trailing={<ChevronRight size={16} className="text-[var(--fg-muted)]" />}
-          />
-          {settings.securityEnabled && (
-            <Row
-              onClick={onLockAppNow}
-              icon={<Lock size={18} style={{ color: 'var(--warning)' }} />}
-              title="Khóa ứng dụng ngay"
-              trailing={<ChevronRight size={16} className="text-[var(--fg-muted)]" />}
-            />
-          )}
-          <Row
-            onClick={() => {
-              if (window.confirm('Đặt lại toàn bộ dữ liệu về mặc định? (Bản snapshot tự động sẽ được lưu lại trước)')) {
-                onResetData();
-              }
-            }}
-            icon={<RotateCcw size={18} style={{ color: 'var(--expense)' }} />}
-            title="Đặt lại dữ liệu mặc định"
-            trailing={<ChevronRight size={16} className="text-[var(--fg-muted)]" />}
-          />
-        </GlassPanel>
-      </div>
-
-      {/* Group 3: OTA Update, Donate & Author */}
-      <div>
-        <SectionLabel>Thông tin & Cập nhật</SectionLabel>
-        <GlassPanel divided>
-          <Row
-            onClick={() => void handleCheckOta()}
-            icon={<ArrowDownToLine size={18} style={{ color: 'var(--accent)' }} />}
-            title="Kiểm tra cập nhật (OTA)"
-            subtitle={otaStatus || `Phiên bản hiện tại v${release.versionName}`}
-            trailing={
-              <span className="text-[11px] font-semibold px-2.5 py-1 rounded-full bg-[var(--glass-control)] border border-[var(--glass-border)] text-[var(--fg-muted)]">
-                {otaChecking ? 'Đang check...' : `v${release.versionName}`}
-              </span>
-            }
-          />
-          <Row
-            onClick={() => {
-              setSupportCopied(false);
-              setSupportSheet(true);
-            }}
-            icon={<Heart size={18} style={{ color: '#f43f5e' }} />}
-            title="Ủng hộ tác giả"
-            subtitle="Mời tác giả một ly cà phê ☕"
-            trailing={<ChevronRight size={16} className="text-[var(--fg-muted)]" />}
-          />
-          <Row
-            onClick={() => {
-              window.location.href = 'mailto:tranlocbtr99@gmail.com';
-            }}
-            icon={<Info size={18} style={{ color: 'var(--income)' }} />}
-            title="Tác giả & Bản quyền"
-            subtitle="Designed by LocTM · © 2026 LTMsav"
-            trailing={<Mail size={16} className="text-[var(--fg-muted)]" />}
-          />
-        </GlassPanel>
-      </div>
-
-      {/* OTA Update Sheet */}
-      <Sheet open={otaSheet} title="Cập nhật ứng dụng (OTA)" onClose={() => setOtaSheet(false)}>
-        <div className="space-y-3">
-          <div className="flex items-center justify-between px-3 py-2.5 rounded-2xl bg-[var(--glass-well)] border border-[var(--glass-border-outer)] text-[13px]">
-            <span className="text-[var(--fg-muted)]">Phiên bản mới</span>
-            <span className="font-bold text-[var(--accent)]">v{otaInfo?.latestVersion}</span>
-          </div>
-          <div className="px-3 py-2.5 rounded-2xl bg-[var(--glass-well)] border border-[var(--glass-border-outer)] text-[12.5px] text-[var(--fg)] whitespace-pre-line max-h-48 overflow-y-auto leading-relaxed">
-            {otaInfo?.releaseNotes || 'Phiên bản mới với nhiều cải tiến và sửa lỗi.'}
-          </div>
-          <GlassButton
-            variant="primary"
-            className="w-full"
-            onClick={() => {
-              if (otaInfo?.downloadUrl) {
-                window.open(otaInfo.downloadUrl, '_blank');
-              }
-              setOtaSheet(false);
-            }}
-          >
-            <ArrowDownToLine size={16} /> Tải bản cập nhật APK
-          </GlassButton>
+    <div
+      className="fixed inset-0 z-[95] flex items-end sm:items-center justify-center bg-black/45 p-0 sm:p-4 animate-fade-in"
+      onClick={e => {
+        if (e.target === e.currentTarget) void requestClose();
+      }}
+    >
+      <div
+        ref={dialogRef}
+        role="dialog"
+        aria-modal="true"
+        aria-label={t('addTransactionTitle')}
+        className="transaction-dialog w-full sm:max-w-lg max-h-[92dvh] rounded-t-[30px] sm:rounded-[30px] border border-[var(--glass-border)] bg-[var(--glass-sheet)] backdrop-blur-2xl shadow-[0_24px_80px_rgba(0,0,0,0.28)] overflow-hidden flex flex-col animate-pop-in"
+      >
+        {/* Drag handle (mobile) */}
+        <div className="flex justify-center pt-2.5 sm:hidden">
+          <div className="w-10 h-1 rounded-full bg-[var(--fg-muted)]/30" />
         </div>
-      </Sheet>
 
-      {/* Support Author Sheet */}
-      <Sheet open={supportSheet} title="Ủng hộ tác giả" onClose={() => setSupportSheet(false)}>
-        <div className="space-y-3">
-          <p className="text-[13px] text-[var(--fg-muted)] leading-relaxed">
-            Nếu ứng dụng hữu ích, bạn có thể ủng hộ tác giả qua tài khoản dưới đây. Cảm ơn bạn rất nhiều!
-          </p>
-          <div className="space-y-2">
-            <div className="px-3.5 py-2.5 rounded-2xl bg-[var(--glass-well)] border border-[var(--glass-border-outer)]">
-              <span className="text-[11px] text-[var(--fg-muted)] block">Ngân hàng</span>
-              <span className="text-[13.5px] font-semibold text-[var(--fg)]">Techcombank</span>
-            </div>
-            <div className="px-3.5 py-2.5 rounded-2xl bg-[var(--glass-well)] border border-[var(--glass-border-outer)]">
-              <span className="text-[11px] text-[var(--fg-muted)] block">Chủ tài khoản</span>
-              <span className="text-[13.5px] font-semibold text-[var(--fg)]">Tran Minh Loc</span>
-            </div>
-            <div className="flex items-center justify-between gap-2 px-3.5 py-2.5 rounded-2xl bg-emerald-500/10 border border-emerald-500/30">
-              <div className="min-w-0">
-                <span className="text-[11px] text-emerald-600 dark:text-emerald-400 block">Số tài khoản</span>
-                <span className="text-[15px] font-extrabold text-[var(--fg)] tabular-nums">4444444790</span>
-              </div>
-              <GlassButton size="sm" variant="primary" onClick={handleCopyBankAccount}>
-                {supportCopied ? <Check size={14} /> : <Copy size={14} />}
-                <span>{supportCopied ? 'Đã sao chép' : 'Sao chép'}</span>
-              </GlassButton>
-            </div>
-          </div>
-          <p className="text-[11.5px] text-center text-[var(--fg-muted)]">
-            Cảm ơn sự ủng hộ của bạn cho LTMsav!
-          </p>
-        </div>
-      </Sheet>
-
-      {/* AI Config Sheet */}
-      <Sheet open={aiSheet} title="Cấu hình Gemini AI" onClose={() => setAiSheet(false)}>
-        <div className="space-y-3">
-          <input
-            type="password"
-            value={geminiKey}
-            onChange={e => setGeminiKey(e.target.value)}
-            placeholder="Gemini API Key cá nhân (tùy chọn)"
-            className="lg-input"
-          />
-          <input
-            value={serverUrl}
-            onChange={e => setServerUrl(e.target.value)}
-            placeholder="Custom Server / Worker Proxy URL (tùy chọn)"
-            className="lg-input"
-          />
-          <GlassButton
-            variant="primary"
-            className="w-full"
-            onClick={() => {
-              onUpdateSettings({ ...settings, geminiApiKey: geminiKey.trim(), customServerUrl: serverUrl.trim() });
-              setAiSheet(false);
-              onToast('Đã lưu cấu hình AI.');
-            }}
-          >
-            Lưu cấu hình
-          </GlassButton>
-        </div>
-      </Sheet>
-
-      {/* Category Manager Sheet */}
-      <Sheet open={catSheet} title="Quản lý danh mục" onClose={() => setCatSheet(false)}>
-        <CategoryManager categories={categories} {...categoryActions} />
-      </Sheet>
-
-      {/* Security PIN Sheet */}
-      <Sheet open={pinSheet} title="Bảo mật ứng dụng" onClose={() => setPinSheet(false)}>
-        <div className="space-y-3">
-          <input
-            type="password"
-            inputMode="numeric"
-            maxLength={6}
-            value={pinInput}
-            onChange={e => setPinInput(e.target.value.replace(/\D/g, ''))}
-            placeholder="Nhập mã PIN (4–6 chữ số)"
-            className="lg-input"
-          />
-          <label className="flex items-center justify-between gap-2 px-3 py-2.5 rounded-2xl bg-[var(--glass-well)] border border-[var(--glass-border-outer)] text-[13px] text-[var(--fg)]">
-            <span className="inline-flex items-center gap-2 font-medium">
-              <Fingerprint size={16} style={{ color: 'var(--accent)' }} />
-              Mở khóa bằng vân tay / sinh trắc học
-            </span>
-            <input
-              type="checkbox"
-              checked={biometricEnabled}
-              onChange={e => setBiometricEnabled(e.target.checked)}
-              className="w-4 h-4 accent-[var(--accent)]"
-            />
-          </label>
-          <div className="flex gap-2">
-            <GlassButton
-              variant="primary"
-              className="flex-1"
-              onClick={() => {
-                if (!/^\d{4,6}$/.test(pinInput)) { onToast('PIN phải gồm 4–6 chữ số.'); return; }
-                onUpdateSettings({
-                  ...settings,
-                  securityEnabled: true,
-                  pinCode: pinInput,
-                  biometricEnabled,
-                });
-                setPinSheet(false);
-                onToast('Đã lưu cài đặt bảo mật.');
-              }}
-            >
-              {settings.securityEnabled ? 'Lưu bảo mật' : 'Bật khóa PIN'}
-            </GlassButton>
-            {settings.securityEnabled && (
-              <GlassButton
-                variant="danger"
-                onClick={() => {
-                  onUpdateSettings({ ...settings, securityEnabled: false, biometricEnabled: false });
-                  setPinSheet(false);
-                  onToast('Đã tắt khóa PIN.');
-                }}
-              >
-                Tắt khóa
-              </GlassButton>
+        {/* Clean Single Header */}
+        <header className="flex items-center justify-between px-5 pt-3 pb-2.5">
+          <div className="min-w-0">
+            <h2 className="text-[20px] font-bold tracking-[-0.02em] text-[var(--fg)]">
+              {t('addTransactionTitle')}
+            </h2>
+            {selectedAccount && (
+              <p className="text-[11.5px] text-[var(--fg-muted)] tabular-nums">
+                {selectedAccount.name} · Số dư {selectedAccount.balance.toLocaleString('vi-VN')} ₫
+              </p>
             )}
           </div>
-        </div>
-      </Sheet>
+          <button
+            type="button"
+            onClick={() => void requestClose()}
+            aria-label={t('cancel')}
+            className="lg-orb shrink-0"
+            style={{ width: 36, height: 36 }}
+          >
+            <X size={18} />
+          </button>
+        </header>
+
+        {/* Scrollable Body */}
+        <form
+          id={formId}
+          noValidate
+          onSubmit={handleSubmit}
+          className="min-h-0 overflow-y-auto overscroll-contain px-5 pb-4 space-y-4 flex-1"
+        >
+          {/* Sliding Liquid Glass Type Tabs */}
+          <GlassTabs<TransactionType>
+            ariaLabel={t('transactionType')}
+            value={type}
+            onChange={handleTypeChange}
+            options={[
+              { value: 'expense', label: t('expense') },
+              { value: 'income', label: t('income') },
+              { value: 'transfer', label: t('transfer') },
+              { value: 'lend', label: t('loan') },
+            ]}
+          />
+
+          {/* Quick Saved Templates (Mẫu ghi nhanh) */}
+          <div className="space-y-1.5">
+            <div className="flex items-center justify-between gap-2">
+              <span className="text-[11px] font-semibold text-[var(--fg-muted)]">Mẫu ghi nhanh (1 chạm)</span>
+              <button
+                type="button"
+                onClick={saveCurrentTemplate}
+                className="inline-flex items-center gap-1 text-[11px] font-bold text-[var(--accent)] fg-press"
+              >
+                <BookmarkPlus size={12} /> Lưu làm mẫu
+              </button>
+            </div>
+            {templates.length > 0 && (
+              <div className="flex items-center gap-1.5 overflow-x-auto pb-1">
+                {templates.map(tpl => (
+                  <div
+                    key={tpl.id}
+                    className="inline-flex items-center gap-1 shrink-0 rounded-full pl-2.5 pr-1 py-1 bg-[var(--glass-control)] border border-[var(--glass-border-outer)] text-[11px] font-semibold text-[var(--fg)]"
+                  >
+                    <button type="button" onClick={() => applyTemplate(tpl)} className="tabular-nums">
+                      {tpl.label} · {Math.round(tpl.amount / 1000)}k
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => removeTemplate(tpl.id)}
+                      aria-label={`Xóa mẫu ${tpl.label}`}
+                      className="w-4 h-4 rounded-full hover:bg-rose-500/20 flex items-center justify-center text-[var(--fg-muted)]"
+                    >
+                      <X size={10} />
+                    </button>
+                  </div>
+                ))}
+              </div>
+            )}
+          </div>
+
+          {/* Hero Amount Card */}
+          <div className="p-4 rounded-[24px] bg-[var(--glass-well)] border border-[var(--glass-border-outer)] space-y-3">
+            <div className="flex items-center justify-between">
+              <span className="text-[11px] font-semibold uppercase tracking-[0.06em] text-[var(--fg-muted)]">
+                {t('amountVnd')}
+              </span>
+              {numAmount > 0 && (
+                <button
+                  type="button"
+                  onClick={() => setAmount('')}
+                  className="inline-flex items-center gap-1 text-[11px] font-medium text-[var(--fg-muted)] hover:text-[var(--fg)]"
+                >
+                  <RotateCcw size={11} /> Xóa
+                </button>
+              )}
+            </div>
+
+            <div className="flex items-baseline justify-center gap-1.5 min-w-0">
+              <input
+                type="text"
+                inputMode="numeric"
+                value={numAmount ? numAmount.toLocaleString('vi-VN') : ''}
+                onChange={e => setAmount(e.target.value.replace(/\D/g, ''))}
+                placeholder="0"
+                required
+                className="min-w-0 max-w-full text-center bg-transparent border-0 text-[clamp(28px,9vw,38px)] leading-none font-extrabold tracking-[-0.03em] tabular-nums focus:outline-none py-1"
+                style={{
+                  color: numAmount > 0 ? accentColor : 'var(--fg-muted)',
+                  width: `${Math.max(2, (numAmount ? numAmount.toLocaleString('vi-VN') : '0').length)}ch`,
+                }}
+              />
+              <span
+                className="shrink-0 text-[22px] font-bold pointer-events-none"
+                style={{ color: numAmount > 0 ? accentColor : 'var(--fg-muted)' }}
+              >
+                ₫
+              </span>
+            </div>
+
+            {/* Quick amount chips (horizontal scroll) */}
+            <div className="lg-carousel">
+              {AMOUNT_SHORTCUTS.map(val => (
+                <button
+                  key={val}
+                  type="button"
+                  onClick={() => handleQuickAdd(val)}
+                  className="shrink-0 px-3 py-1.5 rounded-full text-[12px] font-semibold bg-[var(--glass-control)] border border-[var(--glass-border)] text-[var(--fg)] active:scale-95 transition tabular-nums"
+                >
+                  +{val >= 1000000 ? `${val / 1000000}M` : `${val / 1000}k`}
+                </button>
+              ))}
+            </div>
+          </div>
+
+          {/* Description + Quick chips */}
+          <div className="space-y-2">
+            <label className="text-[11px] font-semibold uppercase tracking-[0.06em] text-[var(--fg-muted)] block px-1">
+              {t('transactionDesc')}
+            </label>
+            <input
+              type="text"
+              value={description}
+              onChange={e => setDescription(e.target.value)}
+              placeholder={t('transactionDescPlaceholder')}
+              className="lg-input"
+              required
+            />
+            <div className="lg-carousel">
+              {suggestions.map(s => (
+                <button
+                  key={s}
+                  type="button"
+                  onClick={() => setDescription(s.replace(/ [^\s]+$/, ''))}
+                  className="shrink-0 px-2.5 py-1 rounded-full text-[11.5px] font-medium bg-[var(--glass-well)] border border-[var(--glass-border-outer)] text-[var(--fg-muted)] hover:text-[var(--fg)] active:scale-95 transition"
+                >
+                  {s}
+                </button>
+              ))}
+            </div>
+          </div>
+
+          {/* Account & Category grouped glass block */}
+          <div className="p-3.5 rounded-[22px] bg-[var(--glass-well)] border border-[var(--glass-border-outer)] space-y-3">
+            <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+              <div className="min-w-0">
+                <label className="text-[11px] font-semibold uppercase tracking-[0.06em] text-[var(--fg-muted)] mb-1 block">
+                  {type === 'transfer' ? t('fromAccount') : t('moneySourcesCount')}
+                </label>
+                <IOSSelect
+                  label={type === 'transfer' ? t('fromAccount') : t('moneySourcesCount')}
+                  value={accountId}
+                  onChange={e => setAccountId(e.target.value)}
+                  className="lg-input"
+                >
+                  {accounts.map(acc => (
+                    <option
+                      key={acc.id}
+                      value={acc.id}
+                      data-icon={acc.iconName}
+                      data-color={acc.color}
+                      data-detail={`${acc.balance.toLocaleString('vi-VN')} ₫`}
+                    >
+                      {acc.name}
+                    </option>
+                  ))}
+                </IOSSelect>
+              </div>
+
+              {type === 'transfer' ? (
+                <div className="min-w-0">
+                  <label className="text-[11px] font-semibold uppercase tracking-[0.06em] text-[var(--fg-muted)] mb-1 block">
+                    {t('toAccountLabel')}
+                  </label>
+                  <IOSSelect
+                    label={t('toAccountLabel')}
+                    value={targetAccountId}
+                    onChange={e => setTargetAccountId(e.target.value)}
+                    className="lg-input"
+                  >
+                    {accounts
+                      .filter(a => a.id !== accountId)
+                      .map(acc => (
+                        <option
+                          key={acc.id}
+                          value={acc.id}
+                          data-icon={acc.iconName}
+                          data-color={acc.color}
+                          data-detail={`${acc.balance.toLocaleString('vi-VN')} ₫`}
+                        >
+                          {acc.name}
+                        </option>
+                      ))}
+                  </IOSSelect>
+                </div>
+              ) : (
+                <div className="min-w-0">
+                  <CategoryPicker
+                    categories={categories}
+                    type={categoryTypeFor(type)}
+                    value={categoryId}
+                    onChange={setCategoryId}
+                    onCreateCategory={onCreateCategory}
+                    onUpdateCategory={onUpdateCategory}
+                    onDeleteCategory={onDeleteCategory}
+                  />
+                </div>
+              )}
+            </div>
+
+            <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+              <div className="min-w-0">
+                <label className="text-[11px] font-semibold uppercase tracking-[0.06em] text-[var(--fg-muted)] mb-1 block">
+                  {t('transactionDate')}
+                </label>
+                <DateField
+                  label={t('transactionDate')}
+                  type="date"
+                  value={date}
+                  onChange={e => setDate(e.target.value)}
+                  className="lg-input"
+                  required
+                />
+              </div>
+
+              {(type === 'lend' || type === 'debt_repay') && (
+                <div className="min-w-0">
+                  <label className="text-[11px] font-semibold uppercase tracking-[0.06em] text-[var(--fg-muted)] mb-1 block">
+                    {t('relatedPersonLabel')}
+                  </label>
+                  <input
+                    type="text"
+                    value={person}
+                    onChange={e => setPerson(e.target.value)}
+                    placeholder={t('relatedPersonExample')}
+                    className="lg-input"
+                  />
+                </div>
+              )}
+            </div>
+
+            <div>
+              <label className="text-[11px] font-semibold uppercase tracking-[0.06em] text-[var(--fg-muted)] mb-1 block">
+                {t('extraNote')}
+              </label>
+              <input
+                type="text"
+                value={note}
+                onChange={e => setNote(e.target.value)}
+                placeholder={t('locationDetails')}
+                className="lg-input"
+              />
+            </div>
+          </div>
+        </form>
+
+        {/* Single Clear Footer Action */}
+        <footer
+          className="px-5 pt-3 border-t border-[var(--glass-border-outer)] bg-[var(--glass-sheet)] space-y-2.5"
+          style={{ paddingBottom: 'max(14px, env(safe-area-inset-bottom))' }}
+        >
+          {submitError && (
+            <p
+              role="alert"
+              className="px-3.5 py-2.5 rounded-2xl bg-rose-500/12 border border-rose-500/30 text-[12.5px] font-medium text-rose-600 dark:text-rose-300"
+            >
+              {submitError}
+            </p>
+          )}
+          <button
+            type="submit"
+            form={formId}
+            disabled={numAmount <= 0}
+            className="lg-btn lg-btn-primary w-full py-3.5 text-[15px] font-bold disabled:opacity-45 disabled:pointer-events-none"
+          >
+            <Plus size={18} />
+            <span>{ctaLabel}</span>
+          </button>
+        </footer>
+      </div>
     </div>
   );
 };
