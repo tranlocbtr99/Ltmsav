@@ -267,6 +267,9 @@ export function parseVietnameseFinancialCommand(text: string, accountNames: stri
             account = '';
         }
     }
+    else if (mentions.length === 1 && /\b(khach chuyen|khach ck|bo chuyen|me chuyen|ba chuyen|anh chuyen|chi chuyen|sep chuyen|cong ty chuyen|ban chuyen|duoc chuyen)\b/.test(s)) {
+        kind = 'income';
+    }
     else if (/\b(chuyen|rut|nap)\b/.test(s) && /\b(sang|vao|den|ve)\b/.test(s)) {
         kind = 'transfer';
         account = '';
