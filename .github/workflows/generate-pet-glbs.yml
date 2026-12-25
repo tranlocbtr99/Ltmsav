@@ -1,0 +1,41 @@
+name: Generate AI 3D Pet GLBs (Matrix)
+on:
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  cutout:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    strategy:
+      fail-fast: false
+      matrix:
+        stage:
+          - fox-lv1
+          - fox-lv2
+          - fox-lv3
+          - fox-lv4
+          - fox-lv5
+          - fox-lv6
+          - fox-lv7
+          - fox-lv8
+          - dragon-lv1
+          - dragon-lv2
+          - dragon-lv3
+          - dragon-lv4
+          - dragon-lv5
+          - dragon-lv6
+          - dragon-lv7
+          - dragon-lv8
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
+      - run: python3 -m pip install --break-system-packages --no-cache-dir gradio_client pillow httpx
+      - name: Extract transparent cutout (${{ matrix.stage }})
+        run: python3 scripts/extract-pet-cutouts-ci.py --stages "${{ matrix.stage }}" --in-dir public/art/pet --out-dir out-cutouts
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+        if: always()
+        with:
+          name: pet-cutout-${{ matrix.stage }}
+          path: out-cutouts/*.png
+          if-no-files-found: warn
+          retention-days: 3

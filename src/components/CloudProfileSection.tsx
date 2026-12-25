@@ -159,8 +159,9 @@ export const CloudProfileSection: React.FC<CloudProfileSectionProps> = ({
           <UserRound size={18} />
         </div>
         <div className="min-w-0 flex-1">
-          <div className="text-[14.5px] font-semibold text-[var(--fg)] truncate">
-            Tài khoản LTMsav Cloud
+          <div className="text-[14.5px] font-semibold text-[var(--fg)] truncate flex items-center gap-1.5">
+            <span className="sm-seal-dot" style={{ background: user ? 'var(--income)' : 'var(--accent-2)' }} aria-hidden="true" />
+            <span className="truncate">Tài khoản LTMsav Cloud</span>
           </div>
           <div className="text-[12px] text-[var(--fg-muted)] truncate mt-0.5">
             {user ? `@${user.username}` : 'Chưa đăng nhập · E2E AES-GCM-256'}

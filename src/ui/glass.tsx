@@ -30,7 +30,10 @@ export const SectionLabel: React.FC<{
   action?: React.ReactNode;
 }> = ({ children, action }) => (
   <div className="flex items-center justify-between px-1 mb-2">
-    <h2 className="text-[12.5px] font-semibold tracking-wide text-[var(--fg-muted)]">{children}</h2>
+    <h2 className="text-[12.5px] font-semibold tracking-[0.04em] text-[var(--fg-muted)] inline-flex items-center gap-2">
+      <span className="sm-section-dot" aria-hidden="true" />
+      <span>{children}</span>
+    </h2>
     {action}
   </div>
 );
@@ -145,15 +148,25 @@ export const Sheet: React.FC<{
 }> = ({ open, title, onClose, children }) => {
   if (!open) return null;
   const content = (
-    <div className="lg-sheet-overlay" onClick={onClose}>
-      <div className="lg-sheet" onClick={e => e.stopPropagation()} role="dialog" aria-modal="true" aria-label={title}>
-        <div className="flex items-center justify-between mb-4">
-          <h3 className="text-[17px] font-bold text-[var(--fg)]">{title}</h3>
+    <div className="lg-sheet-overlay sm-dialog-backdrop" onClick={onClose}>
+      <div
+        className="lg-sheet"
+        onClick={e => e.stopPropagation()}
+        role="dialog"
+        aria-modal="true"
+        aria-label={title}
+      >
+        <div className="sm-sheet-grabber" aria-hidden="true" />
+        <div className="flex items-center justify-between gap-3 pb-3 mb-4 border-b border-[var(--glass-border-outer)]">
+          <div className="flex items-center gap-2 min-w-0">
+            <span className="sm-seal-dot shrink-0" aria-hidden="true" />
+            <h3 className="text-[17px] font-bold tracking-[-0.015em] text-[var(--fg)] truncate">{title}</h3>
+          </div>
           <button
             type="button"
             onClick={onClose}
             aria-label="Đóng"
-            className="w-8 h-8 rounded-full bg-[var(--glass-well)] flex items-center justify-center text-[var(--fg-muted)]"
+            className="w-8 h-8 rounded-full bg-[var(--glass-well)] border border-[var(--glass-border-outer)] flex items-center justify-center text-[var(--fg-muted)] shrink-0 active:scale-95 transition-transform"
           >
             <X size={16} />
           </button>
@@ -171,12 +184,12 @@ export const EmptyState: React.FC<{
   description?: string;
   action?: React.ReactNode;
 }> = ({ icon, title, description, action }) => (
-  <GlassPanel padded className="text-center py-8 space-y-2">
-    <div className="w-11 h-11 rounded-2xl bg-[var(--glass-well)] text-[var(--fg-muted)] mx-auto flex items-center justify-center">
+  <GlassPanel padded className="text-center py-8 space-y-2.5">
+    <div className="w-12 h-12 rounded-2xl bg-[var(--glass-well)] border border-[var(--glass-border-outer)] text-[var(--fg-muted)] mx-auto flex items-center justify-center">
       {icon}
     </div>
     <p className="text-[14.5px] font-semibold text-[var(--fg)]">{title}</p>
-    {description && <p className="text-[12.5px] text-[var(--fg-muted)] max-w-xs mx-auto">{description}</p>}
+    {description && <p className="text-[12.5px] text-[var(--fg-muted)] max-w-xs mx-auto leading-relaxed">{description}</p>}
     {action && <div className="pt-2">{action}</div>}
   </GlassPanel>
 );
