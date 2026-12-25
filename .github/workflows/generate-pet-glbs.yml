@@ -1,31 +1,31 @@
 name: Generate AI 3D Pet GLBs (Matrix)
 on:
   workflow_dispatch:
+  push:
+    branches: [feat/ltmsav-v7-upgrade]
+    paths:
+      - 'scripts/generate-ai-glbs-ci.py'
+      - '.github/workflows/generate-pet-glbs.yml'
 permissions:
   contents: read
 jobs:
-  generate:
+  pilot:
     runs-on: ubuntu-24.04
-    timeout-minutes: 15
+    timeout-minutes: 10
     strategy:
       fail-fast: false
       matrix:
-        shard:
-          - "fox-lv3"
-          - "fox-lv4"
-          - "fox-lv5"
-          - "fox-lv7"
-          - "dragon-lv3"
-          - "dragon-lv5"
+        space: [trellis1, sf3d]
+        stage: [fox-lv5, dragon-lv5, fox-lv8, dragon-lv8]
     steps:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
       - run: python3 --version && python3 -m pip install --break-system-packages --no-cache-dir gradio_client pillow numpy httpx
-      - name: Generate AI 3D GLBs for shard
-        run: python3 scripts/generate-ai-glbs-ci.py --stages "${{ matrix.shard }}" --in-dir public/art/pet --out-dir out-glbs --space instantmesh
+      - name: Generate pilot GLB (${{ matrix.space }} / ${{ matrix.stage }})
+        run: python3 scripts/generate-ai-glbs-ci.py --stages "${{ matrix.stage }}" --in-dir public/art/pet --out-dir out-glbs --space "${{ matrix.space }}"
       - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
         if: always()
         with:
-          name: pet-glb-${{ strategy.job-index }}
+          name: pilot-${{ matrix.space }}-${{ matrix.stage }}
           path: out-glbs/*.glb
           if-no-files-found: warn
           retention-days: 3

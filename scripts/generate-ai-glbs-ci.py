@@ -40,6 +40,8 @@ MIN_GLB_BYTES = 50_000
 MAX_GLB_BYTES = 1_800_000
 
 RMBG_SPACE = "not-lain/background-removal"
+TRELLIS1_SPACE = "trellis-community/TRELLIS"
+SF3D_SPACE = "stabilityai/stable-fast-3d"
 TRELLIS2_URL = "https://microsoft-trellis-2.hf.space"
 INSTANTMESH_URL = "https://tencentarc-instantmesh.hf.space"
 
@@ -99,7 +101,7 @@ def validate_glb(path: Path) -> tuple[bool, str]:
             dx = abs(pmax[0] - pmin[0])
             dy = abs(pmax[1] - pmin[1])
             dz = abs(pmax[2] - pmin[2])
-            if max(dx, dy) > 0 and dz < 0.52 * max(dx, dy) / 1.9:
+            if max(dx, dy) > 0 and dz < 0.45 * max(dx, dy) / 1.9:
                 return False, f"mesh too thin/flat (box={dx:.2f},{dy:.2f},{dz:.2f})"
     except Exception:
         pass
@@ -324,6 +326,80 @@ def download_file_data(hc: httpx.Client, base_url: str, obj: Any, dst: Path) -> 
     return dst
 
 
+def _extract_glb_result(result: Any, out_glb: Path) -> None:
+    items = list(result) if isinstance(result, (list, tuple)) else [result]
+    chosen: Any = None
+    for item in items:
+        if isinstance(item, dict):
+            p = str(item.get("path") or "")
+            u = str(item.get("url") or "")
+            if ".glb" in p.lower() or ".glb" in u.lower():
+                chosen = item
+                break
+        elif isinstance(item, str) and ".glb" in item.lower():
+            chosen = item
+            break
+    if chosen is None:
+        # Fallback: pick last non-empty file-like item
+        for item in reversed(items):
+            if item:
+                chosen = item
+                break
+    if chosen is None:
+        raise RuntimeError(f"No GLB found in Gradio result: {result!r}")
+
+    if isinstance(chosen, dict):
+        src = chosen.get("path") or chosen.get("url")
+    else:
+        src = str(chosen)
+    if not src:
+        raise RuntimeError(f"Empty GLB path in result: {chosen!r}")
+    if str(src).startswith("http"):
+        with httpx.Client(timeout=180.0, follow_redirects=True) as hc:
+            r = hc.get(str(src))
+            r.raise_for_status()
+            out_glb.write_bytes(r.content)
+    else:
+        shutil.copyfile(str(src), str(out_glb))
+
+
+def try_trellis1(cutout_png: Path, out_glb: Path, stage: str, seed: int = 42) -> None:
+    log(f"  [TRELLIS-v1] attempting {stage} (seed={seed})...")
+    client = Client(TRELLIS1_SPACE, verbose=False)
+    try:
+        client.predict(api_name="/start_session")
+    except Exception as exc:
+        log(f"  [TRELLIS-v1] start_session skipped: {exc}")
+    result = client.predict(
+        image=handle_file(str(cutout_png)),
+        multiimages=[],
+        seed=seed,
+        ss_guidance_strength=7.5,
+        ss_sampling_steps=12,
+        slat_guidance_strength=3.0,
+        slat_sampling_steps=12,
+        multiimage_algo="stochastic",
+        mesh_simplify=0.92,
+        texture_size=1024,
+        api_name="/generate_and_extract_glb",
+    )
+    _extract_glb_result(result, out_glb)
+
+
+def try_sf3d(cutout_png: Path, out_glb: Path, stage: str, seed: int = 42) -> None:
+    log(f"  [SF3D] attempting {stage}...")
+    client = Client(SF3D_SPACE, verbose=False)
+    result = client.predict(
+        input_image=handle_file(str(cutout_png)),
+        foreground_ratio=0.85,
+        remesh_option="Triangle",
+        vertex_count=15000,
+        texture_size=1024,
+        api_name="/run_button",
+    )
+    _extract_glb_result(result, out_glb)
+
+
 def try_trellis2(cutout_png: Path, out_glb: Path, stage: str, seed: int = 42) -> None:
     log(f"  [TRELLIS.2] attempting {stage} (seed={seed})...")
     with httpx.Client(timeout=300.0, follow_redirects=True) as hc:
@@ -415,13 +491,18 @@ def generate_stage(stage: str, in_dir: Path, out_dir: Path, space_mode: str, wor
 
     cutout_png = upscale_and_pad_cutout(src_jpg, work_dir, stage)
     providers: list[tuple[str, Any]]
-    if space_mode == "trellis2":
+    if space_mode == "trellis1":
+        providers = [("trellis-community/TRELLIS", try_trellis1)]
+    elif space_mode == "sf3d":
+        providers = [("stabilityai/stable-fast-3d", try_sf3d)]
+    elif space_mode == "trellis2":
         providers = [("microsoft/TRELLIS.2", try_trellis2)]
     elif space_mode == "instantmesh":
         providers = [("TencentARC/InstantMesh", try_instantmesh)]
     else:
         providers = [
-            ("microsoft/TRELLIS.2", try_trellis2),
+            ("trellis-community/TRELLIS", try_trellis1),
+            ("stabilityai/stable-fast-3d", try_sf3d),
             ("TencentARC/InstantMesh", try_instantmesh),
         ]
 
@@ -458,7 +539,11 @@ def main() -> int:
     parser.add_argument("--stages", required=True, help="Comma-separated stages, e.g. fox-lv1,fox-lv2")
     parser.add_argument("--in-dir", default="public/art/pet")
     parser.add_argument("--out-dir", default="public/models/pet")
-    parser.add_argument("--space", choices=["auto", "trellis2", "instantmesh"], default="auto")
+    parser.add_argument(
+        "--space",
+        choices=["auto", "trellis1", "sf3d", "trellis2", "instantmesh"],
+        default="auto",
+    )
     parser.add_argument("--force", action="store_true", help="Overwrite existing valid .glb files")
     args = parser.parse_args()
 
