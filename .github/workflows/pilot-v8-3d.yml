@@ -1,0 +1,64 @@
+name: Pilot v1.0.0.8 AI 3D Backends
+on:
+  workflow_dispatch:
+  push:
+    branches: [feat/ltmsav-v7-upgrade]
+    paths:
+      - 'scripts/generate-triposr-cpu.py'
+      - '.github/workflows/pilot-v8-3d.yml'
+permissions:
+  contents: read
+jobs:
+  hunyuan2mini:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
+      - run: python3 -m pip install --break-system-packages --no-cache-dir gradio_client pillow numpy httpx
+      - name: Pilot Hunyuan3D-2mini-Turbo (fox-lv5, dragon-lv5)
+        run: python3 scripts/generate-ai-glbs-ci.py --space hunyuan2mini --stages fox-lv5,dragon-lv5 --cutout-dir public/art/pet/cutout --out-dir out-hy
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+        if: always()
+        with:
+          name: pilot-v8-hunyuan2mini
+          path: out-hy/*.glb
+          if-no-files-found: warn
+          retention-days: 3
+
+  direct3dv3:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
+      - run: python3 -m pip install --break-system-packages --no-cache-dir gradio_client pillow numpy httpx
+      - name: Pilot Direct3D-V3 (fox-lv5, dragon-lv5)
+        run: python3 scripts/generate-ai-glbs-ci.py --space direct3dv3 --stages fox-lv5,dragon-lv5 --cutout-dir public/art/pet/cutout --out-dir out-d3d
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+        if: always()
+        with:
+          name: pilot-v8-direct3dv3
+          path: out-d3d/*.glb
+          if-no-files-found: warn
+          retention-days: 3
+
+  triposr-cpu:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 25
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
+      - name: Clone TripoSR & install CPU dependencies
+        run: |
+          git clone --depth 1 https://github.com/VAST-AI-Research/TripoSR.git /tmp/TripoSR
+          python3 -m pip install --break-system-packages --no-cache-dir torch torchvision --index-url https://download.pytorch.org/whl/cpu
+          python3 -m pip install --break-system-packages --no-cache-dir transformers omegaconf einops trimesh huggingface_hub pillow scikit-image fast-simplification numpy scipy
+      - name: Pilot TripoSR CPU (fox-lv5, dragon-lv5)
+        env:
+          PYTHONPATH: /tmp/TripoSR
+        run: python3 scripts/generate-triposr-cpu.py --stages fox-lv5,dragon-lv5 --cutout-dir public/art/pet/cutout --out-dir out-tsr --resolution 256 --triposr-dir /tmp/TripoSR
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+        if: always()
+        with:
+          name: pilot-v8-triposr-cpu
+          path: out-tsr/*.glb
+          if-no-files-found: warn
+          retention-days: 3

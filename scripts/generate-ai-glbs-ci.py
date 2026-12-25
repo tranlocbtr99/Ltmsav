@@ -40,6 +40,8 @@ MIN_GLB_BYTES = 50_000
 MAX_GLB_BYTES = 1_800_000
 
 RMBG_SPACE = "not-lain/background-removal"
+HUNYUAN2MINI_SPACE = "deweysi/Hunyuan3D-2mini-Turbo"
+DIRECT3DV3_SPACE = "wushuang98/Direct3D-V3"
 TRELLIS1_SPACE = "trellis-community/TRELLIS"
 SF3D_SPACE = "stabilityai/stable-fast-3d"
 TRELLIS2_URL = "https://microsoft-trellis-2.hf.space"
@@ -363,6 +365,78 @@ def _extract_glb_result(result: Any, out_glb: Path) -> None:
         shutil.copyfile(str(src), str(out_glb))
 
 
+def try_hunyuan2mini(cutout_png: Path, out_glb: Path, stage: str, seed: int = 1234) -> None:
+    log(f"  [Hunyuan3D-2mini-Turbo] attempting {stage} (seed={seed})...")
+    client = Client(HUNYUAN2MINI_SPACE, verbose=False)
+    gen = client.predict(
+        caption="",
+        image=handle_file(str(cutout_png)),
+        mv_image_front=None,
+        mv_image_back=None,
+        mv_image_left=None,
+        mv_image_right=None,
+        steps=5,
+        guidance_scale=5.0,
+        seed=seed,
+        octree_resolution=256,
+        check_box_rembg=False,
+        num_chunks=8000,
+        randomize_seed=False,
+        api_name="/generation_all",
+    )
+    items = list(gen) if isinstance(gen, (list, tuple)) else [gen]
+    file_out = items[0] if len(items) > 0 else None
+    file_out2 = items[1] if len(items) > 1 else None
+    # Prefer textured file_out2 directly; if missing or oversized, run /on_export_click to simplify
+    target_candidate = file_out2 or file_out
+    try:
+        if target_candidate is not None:
+            _extract_glb_result([target_candidate], out_glb)
+    except Exception:
+        target_candidate = None
+
+    if not out_glb.exists() or out_glb.stat().st_size > MAX_GLB_BYTES:
+        if file_out is not None and file_out2 is not None:
+            log(f"  [Hunyuan3D-2mini-Turbo] simplifying via /on_export_click (target=25000 faces)...")
+            exp = client.predict(
+                file_out=handle_file(str(file_out["path"] if isinstance(file_out, dict) else file_out)),
+                file_out2=handle_file(str(file_out2["path"] if isinstance(file_out2, dict) else file_out2)),
+                file_type="glb",
+                reduce_face=True,
+                export_texture=True,
+                target_face_num=25000,
+                api_name="/on_export_click",
+            )
+            _extract_glb_result(exp, out_glb)
+    if not out_glb.exists():
+        raise RuntimeError(f"Hunyuan3D-2mini-Turbo produced no GLB: {gen!r}")
+
+
+def try_direct3dv3(cutout_png: Path, out_glb: Path, stage: str, seed: int = 2026) -> None:
+    log(f"  [Direct3D-V3] attempting {stage} (seed={seed})...")
+    client = Client(DIRECT3DV3_SPACE, verbose=False)
+    result = client.predict(
+        image=handle_file(str(cutout_png)),
+        enhance=True,
+        resolution="512",
+        seed=seed,
+        simplify=True,
+        target_faces=35000,
+        max_tokens=180000,
+        steps_512=15,
+        cfg_512=4.0,
+        steps_1024=15,
+        cfg_1024=4.0,
+        steps_1536=15,
+        cfg_1536=4.0,
+        with_texture=True,
+        texture_image=None,
+        texture_size=1024,
+        api_name="/generate",
+    )
+    _extract_glb_result(result, out_glb)
+
+
 def try_trellis1(cutout_png: Path, out_glb: Path, stage: str, seed: int = 42) -> None:
     log(f"  [TRELLIS-v1] attempting {stage} (seed={seed})...")
     client = Client(TRELLIS1_SPACE, verbose=False)
@@ -478,10 +552,16 @@ def try_instantmesh(cutout_png: Path, out_glb: Path, stage: str, seed: int = 42)
         download_file_data(hc, INSTANTMESH_URL, glb_obj, out_glb)
 
 
-def generate_stage(stage: str, in_dir: Path, out_dir: Path, space_mode: str, work_dir: Path, force: bool = False) -> str:
+def generate_stage(
+    stage: str,
+    in_dir: Path,
+    out_dir: Path,
+    space_mode: str,
+    work_dir: Path,
+    force: bool = False,
+    cutout_dir: Path | None = None,
+) -> str:
     src_jpg = in_dir / f"{stage}.jpg"
-    if not src_jpg.exists():
-        raise FileNotFoundError(f"Missing source artwork: {src_jpg}")
     out_glb = out_dir / f"{stage}.glb"
     if out_glb.exists() and not force:
         ok, info = validate_glb(out_glb)
@@ -489,9 +569,22 @@ def generate_stage(stage: str, in_dir: Path, out_dir: Path, space_mode: str, wor
             log(f"[SKIP] {stage}.glb already valid ({info}); pass --force to regenerate")
             return "existing"
 
-    cutout_png = upscale_and_pad_cutout(src_jpg, work_dir, stage)
+    # Reuse crisp pre-extracted RGBA cutout PNG when present (saves RMBG round-trip!)
+    pre_cutout = (cutout_dir / f"{stage}.png") if cutout_dir else None
+    if pre_cutout and pre_cutout.exists():
+        cutout_png = pre_cutout
+        log(f"  [cutout] reusing {pre_cutout}")
+    else:
+        if not src_jpg.exists():
+            raise FileNotFoundError(f"Missing source artwork: {src_jpg}")
+        cutout_png = upscale_and_pad_cutout(src_jpg, work_dir, stage)
+
     providers: list[tuple[str, Any]]
-    if space_mode == "trellis1":
+    if space_mode == "hunyuan2mini":
+        providers = [("deweysi/Hunyuan3D-2mini-Turbo", try_hunyuan2mini)]
+    elif space_mode == "direct3dv3":
+        providers = [("wushuang98/Direct3D-V3", try_direct3dv3)]
+    elif space_mode == "trellis1":
         providers = [("trellis-community/TRELLIS", try_trellis1)]
     elif space_mode == "sf3d":
         providers = [("stabilityai/stable-fast-3d", try_sf3d)]
@@ -501,6 +594,8 @@ def generate_stage(stage: str, in_dir: Path, out_dir: Path, space_mode: str, wor
         providers = [("TencentARC/InstantMesh", try_instantmesh)]
     else:
         providers = [
+            ("deweysi/Hunyuan3D-2mini-Turbo", try_hunyuan2mini),
+            ("wushuang98/Direct3D-V3", try_direct3dv3),
             ("trellis-community/TRELLIS", try_trellis1),
             ("stabilityai/stable-fast-3d", try_sf3d),
             ("TencentARC/InstantMesh", try_instantmesh),
@@ -538,10 +633,11 @@ def main() -> int:
     parser = argparse.ArgumentParser()
     parser.add_argument("--stages", required=True, help="Comma-separated stages, e.g. fox-lv1,fox-lv2")
     parser.add_argument("--in-dir", default="public/art/pet")
+    parser.add_argument("--cutout-dir", default="public/art/pet/cutout")
     parser.add_argument("--out-dir", default="public/models/pet")
     parser.add_argument(
         "--space",
-        choices=["auto", "trellis1", "sf3d", "trellis2", "instantmesh"],
+        choices=["auto", "hunyuan2mini", "direct3dv3", "trellis1", "sf3d", "trellis2", "instantmesh"],
         default="auto",
     )
     parser.add_argument("--force", action="store_true", help="Overwrite existing valid .glb files")
@@ -549,6 +645,7 @@ def main() -> int:
 
     stages = [s.strip() for s in args.stages.split(",") if s.strip()]
     in_dir = Path(args.in_dir)
+    cutout_dir = Path(args.cutout_dir) if args.cutout_dir else None
     out_dir = Path(args.out_dir)
     out_dir.mkdir(parents=True, exist_ok=True)
 
@@ -557,7 +654,7 @@ def main() -> int:
         work_dir = Path(tmp)
         for stage in stages:
             try:
-                generate_stage(stage, in_dir, out_dir, args.space, work_dir, force=args.force)
+                generate_stage(stage, in_dir, out_dir, args.space, work_dir, force=args.force, cutout_dir=cutout_dir)
             except Exception as exc:
                 log(f"[FAIL] {stage}: {exc}")
                 failed.append(stage)
