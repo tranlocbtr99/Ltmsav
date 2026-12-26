@@ -10,9 +10,8 @@ export interface PetStageDef {
   minSavingsVnd: number;
   tagline: string;
   imageSrc: string;
-  cutoutSrc: string;
-  modelSrc: string;
-  hasBuiltInGlb: boolean;
+  hdSrc: string;
+  depthSrc: string;
   heroBackdropSrc: string;
 }
 
@@ -60,9 +59,8 @@ export function getPetStagesForSpecies(species: SavingsPetSpecies): PetStageDef[
     title: metaList[idx].title,
     tagline: metaList[idx].tagline,
     imageSrc: `/art/pet/${prefix}-lv${t.level}.jpg`,
-    cutoutSrc: `/art/pet/cutout/${prefix}-lv${t.level}.png`,
-    modelSrc: `/models/pet/${prefix}-lv${t.level}.glb`,
-    hasBuiltInGlb: true,
+    hdSrc: `/art/pet/hd/${prefix}-lv${t.level}.webp`,
+    depthSrc: `/art/pet/depth/${prefix}-lv${t.level}-depth.webp`,
     heroBackdropSrc,
   }));
 }

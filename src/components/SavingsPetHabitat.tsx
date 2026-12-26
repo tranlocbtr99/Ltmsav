@@ -1,4 +1,4 @@
-import React, { useEffect, useMemo, useRef, useState } from 'react';
+import React, { useMemo, useState } from 'react';
 import {
   BellRing,
   Cookie,
@@ -9,26 +9,13 @@ import {
   ChevronRight,
   AlertTriangle,
   Lock,
-  Box,
-  Upload,
-  RotateCcw,
 } from 'lucide-react';
 import { Account, SavingsGoal, SavingsPetSpecies, SavingsPetState } from '../types';
 import {
-  PetStageId,
   computePetStatus,
   computeTotalSavingsForPet,
   getPetStagesForSpecies,
 } from '../services/petEngine';
-import {
-  CustomPetModelMeta,
-  MAX_CUSTOM_GLB_BYTES,
-  clearAllCustomPetModels,
-  deleteCustomPetModel,
-  listCustomPetModels,
-  makePetModelKey,
-  saveCustomPetModel,
-} from '../services/petCustomModelStore';
 import { SavingsPetAvatar } from './SavingsPetAvatar';
 import { SavingsPet3DViewer } from './SavingsPet3DViewer';
 import { GlassButton, Sheet, formatCompact, formatVnd } from '../ui/glass';
@@ -45,12 +32,6 @@ interface SavingsPetHabitatProps {
 
 const FEED_PRESETS = [10_000, 20_000, 50_000, 100_000];
 
-function formatBytes(bytes: number): string {
-  if (bytes < 1024) return `${bytes} B`;
-  if (bytes < 1024 * 1024) return `${(bytes / 1024).toFixed(1)} KB`;
-  return `${(bytes / 1024 / 1024).toFixed(2)} MB`;
-}
-
 export const SavingsPetHabitat: React.FC<SavingsPetHabitatProps> = ({
   pet,
   accounts,
@@ -60,8 +41,9 @@ export const SavingsPetHabitat: React.FC<SavingsPetHabitatProps> = ({
   onSavePetConfig,
   onToast,
 }) => {
-  const [viewMode, setViewMode] = useState<'relief' | 'glb' | '2d'>('glb');
+  const [viewMode, setViewMode] = useState<'3d' | '2d'>('3d');
   const [bouncing, setBouncing] = useState(false);
+  const [feedPulse, setFeedPulse] = useState(0);
   const [hearts, setHearts] = useState<number[]>([]);
   const [customBubble, setCustomBubble] = useState<string | null>(null);
   const [previewLevel, setPreviewLevel] = useState<number | null>(null);
@@ -76,14 +58,6 @@ export const SavingsPetHabitat: React.FC<SavingsPetHabitatProps> = ({
   const [editRemind, setEditRemind] = useState(pet.reminderEnabled);
   const [editTime, setEditTime] = useState(pet.reminderTime || '20:30');
 
-  // Custom .glb offline model overrides state
-  const [customStageId, setCustomStageId] = useState<PetStageId>('lv1');
-  const [customModels, setCustomModels] = useState<CustomPetModelMeta[]>([]);
-  const [customBusy, setCustomBusy] = useState(false);
-  const [customError, setCustomError] = useState<string | null>(null);
-  const [customModelRevision, setCustomModelRevision] = useState(0);
-  const fileInputRef = useRef<HTMLInputElement | null>(null);
-
   const totalSavings = useMemo(
     () => computeTotalSavingsForPet(accounts, savingsGoals, pet),
     [accounts, savingsGoals, pet]
@@ -94,35 +68,6 @@ export const SavingsPetHabitat: React.FC<SavingsPetHabitatProps> = ({
   const displayedStage =
     (previewLevel !== null ? status.stages.find(s => s.level === previewLevel) : null) || status.stage;
   const isPreviewing = previewLevel !== null && previewLevel !== status.level;
-
-  const customModelKeys = useMemo(
-    () => new Set(customModels.map(m => m.key)),
-    [customModels]
-  );
-  const canShow360 =
-    displayedStage.hasBuiltInGlb ||
-    customModelKeys.has(makePetModelKey(pet.species, displayedStage.id));
-
-  const refreshCustomModels = async () => {
-    const list = await listCustomPetModels();
-    setCustomModels(list);
-  };
-
-  useEffect(() => {
-    void refreshCustomModels();
-  }, [customModelRevision]);
-
-  useEffect(() => {
-    if (configSheet) {
-      void refreshCustomModels();
-    }
-  }, [configSheet]);
-
-  useEffect(() => {
-    if (viewMode === 'glb' && !canShow360) {
-      setViewMode('relief');
-    }
-  }, [viewMode, canShow360]);
 
   const handlePetClick = () => {
     setBouncing(true);
@@ -143,6 +88,7 @@ export const SavingsPetHabitat: React.FC<SavingsPetHabitatProps> = ({
   const quickFeed = (amount: number) => {
     onFeed(amount, savingsGoals[0]?.id);
     setPreviewLevel(null);
+    setFeedPulse(p => p + 1);
     setBouncing(true);
     const id = Date.now();
     setHearts(prev => [...prev.slice(-4), id]);
@@ -158,68 +104,7 @@ export const SavingsPetHabitat: React.FC<SavingsPetHabitatProps> = ({
     setEditMinStr(String(pet.dailyMinFeedVnd));
     setEditRemind(pet.reminderEnabled);
     setEditTime(pet.reminderTime || '20:30');
-    setCustomStageId(displayedStage.id);
-    setCustomError(null);
     setConfigSheet(true);
-  };
-
-  const handleCustomGlbFile = async (e: React.ChangeEvent<HTMLInputElement>) => {
-    const file = e.target.files?.[0];
-    e.target.value = '';
-    if (!file) return;
-
-    setCustomError(null);
-    if (file.size > MAX_CUSTOM_GLB_BYTES) {
-      setCustomError('Kích thước tệp vượt quá giới hạn 25 MB.');
-      return;
-    }
-
-    setCustomBusy(true);
-    try {
-      const buffer = await file.arrayBuffer();
-      const meta = await saveCustomPetModel(editSpecies, customStageId, file.name, buffer);
-      await refreshCustomModels();
-      setCustomModelRevision(r => r + 1);
-      onToast(
-        `Đã nạp mô hình 3D tùy chỉnh "${meta.fileName}" cho ${editSpecies === 'cloud-dragon' ? 'Bạch Long' : 'Cửu Vĩ'} ${customStageId.toUpperCase()}!`
-      );
-    } catch (err) {
-      const msg = err instanceof Error ? err.message : 'Không thể nạp tệp .glb này.';
-      setCustomError(msg);
-      onToast(msg);
-    } finally {
-      setCustomBusy(false);
-    }
-  };
-
-  const handleDeleteCustomModel = async (species: SavingsPetSpecies, stageId: PetStageId) => {
-    setCustomBusy(true);
-    setCustomError(null);
-    try {
-      await deleteCustomPetModel(species, stageId);
-      await refreshCustomModels();
-      setCustomModelRevision(r => r + 1);
-      onToast(`Đã khôi phục mô hình 3D mặc định cho ${stageId.toUpperCase()}.`);
-    } catch {
-      onToast('Không thể xóa mô hình tùy chỉnh.');
-    } finally {
-      setCustomBusy(false);
-    }
-  };
-
-  const handleResetAllCustomModels = async () => {
-    setCustomBusy(true);
-    setCustomError(null);
-    try {
-      await clearAllCustomPetModels();
-      await refreshCustomModels();
-      setCustomModelRevision(r => r + 1);
-      onToast('Đã khôi phục toàn bộ mô hình 3D gốc.');
-    } catch {
-      onToast('Không thể khôi phục toàn bộ mô hình.');
-    } finally {
-      setCustomBusy(false);
-    }
   };
 
   const saveConfig = (e: React.FormEvent) => {
@@ -256,6 +141,7 @@ export const SavingsPetHabitat: React.FC<SavingsPetHabitatProps> = ({
     onFeed(amt, feedGoalId || savingsGoals[0]?.id);
     setPreviewLevel(null);
     setFeedSheet(false);
+    setFeedPulse(p => p + 1);
     setBouncing(true);
     setCustomBubble(`Măm măm +${formatCompact(amt)} linh khí! 🥰`);
     window.setTimeout(() => setBouncing(false), 620);
@@ -337,22 +223,12 @@ export const SavingsPetHabitat: React.FC<SavingsPetHabitatProps> = ({
             <div className="sm-pet-mode-toggle" role="group" aria-label="Chế độ hiển thị linh thú">
               <button
                 type="button"
-                aria-pressed={viewMode === 'relief'}
-                data-active={viewMode === 'relief' || undefined}
-                onClick={() => setViewMode('relief')}
+                aria-pressed={viewMode === '3d'}
+                data-active={viewMode === '3d' || undefined}
+                onClick={() => setViewMode('3d')}
               >
                 3D
               </button>
-              {canShow360 && (
-                <button
-                  type="button"
-                  aria-pressed={viewMode === 'glb'}
-                  data-active={viewMode === 'glb' || undefined}
-                  onClick={() => setViewMode('glb')}
-                >
-                  360°
-                </button>
-              )}
               <button
                 type="button"
                 aria-pressed={viewMode === '2d'}
@@ -391,18 +267,17 @@ export const SavingsPetHabitat: React.FC<SavingsPetHabitatProps> = ({
           )}
         </div>
 
-        {/* Interactive Hero Stage (3D Relief default, optional 360° AI/custom .glb, 2D portrait) */}
+        {/* Interactive Hero Stage (Articulated 160x160 GLSL 3D default, 2D portrait toggle) */}
         <div className="relative z-10 flex flex-col justify-center items-center py-1.5">
           <div className="relative w-full flex justify-center items-center">
-            {viewMode === 'relief' || viewMode === 'glb' ? (
+            {viewMode === '3d' ? (
               <SavingsPet3DViewer
                 species={pet.species}
                 stage={displayedStage.id}
                 mood={isPreviewing ? 'happy' : status.mood}
-                viewMode={viewMode}
                 bouncing={bouncing}
+                feedPulse={feedPulse}
                 onTap={handlePetClick}
-                customModelRevision={customModelRevision}
               />
             ) : (
               <button
@@ -433,14 +308,9 @@ export const SavingsPetHabitat: React.FC<SavingsPetHabitatProps> = ({
             ))}
           </div>
 
-          {viewMode === 'relief' && (
+          {viewMode === '3d' && (
             <p className="sm-pet-3d-hint" aria-hidden="true">
-              Nghiêng 3D · Chạm để vuốt ve
-            </p>
-          )}
-          {viewMode === 'glb' && (
-            <p className="sm-pet-3d-hint" aria-hidden="true">
-              Vuốt xoay 360° · Chạm để vuốt ve
+              Vuốt nghiêng 3D · Chạm để vuốt ve
             </p>
           )}
         </div>
@@ -650,7 +520,7 @@ export const SavingsPetHabitat: React.FC<SavingsPetHabitatProps> = ({
       <Sheet open={feedSheet} title={`Cho ${pet.name} ăn tiết kiệm`} onClose={() => setFeedSheet(false)}>
         <form onSubmit={submitCustomFeed} className="space-y-3">
           <p className="text-[12.5px] text-[var(--fg-muted)] leading-relaxed">
-            Số tiền cho ăn sẽ được <strong>cộng thẳng vào Hũ tiết kiệm</strong> của bạn. Càng tiết kiệm nhiều, linh thú càng mau tiến hóa qua 8 hình dáng 3D tuyệt đẹp!
+            Số tiền cho ăn sẽ được <strong>cộng thẳng vào Hũ tiết kiệm</strong> của bạn. Càng tiết kiệm nhiều, linh thú càng mau tiến hóa qua 8 hình dáng tuyệt đẹp!
           </p>
           <input
             inputMode="numeric"
@@ -678,7 +548,7 @@ export const SavingsPetHabitat: React.FC<SavingsPetHabitatProps> = ({
         </form>
       </Sheet>
 
-      {/* Pet Config & Custom 3D .glb Importer Sheet */}
+      {/* Pet Config Sheet */}
       <Sheet open={configSheet} title="Chọn & Cài đặt Linh thú" onClose={() => setConfigSheet(false)}>
         <form onSubmit={saveConfig} className="space-y-3.5">
           <label className="block space-y-1 text-[12px] font-semibold text-[var(--fg-muted)]">
@@ -694,7 +564,7 @@ export const SavingsPetHabitat: React.FC<SavingsPetHabitatProps> = ({
 
           <div className="space-y-1.5">
             <span className="text-[12px] font-semibold text-[var(--fg-muted)] block">
-              Chọn loài linh thú (8 hình dáng 3D riêng)
+              Chọn loài linh thú (8 hình dáng riêng)
             </span>
             <div className="grid grid-cols-2 gap-2.5">
               {([
@@ -775,101 +645,6 @@ export const SavingsPetHabitat: React.FC<SavingsPetHabitatProps> = ({
               className="lg-input text-[12px]"
               style={{ width: 106, height: 34, paddingTop: 0, paddingBottom: 0 }}
             />
-          </div>
-
-          {/* Custom 3D .glb Importer Section */}
-          <div className="rounded-2xl p-3 bg-[var(--glass-well)] border border-[var(--glass-border-outer)] space-y-2.5">
-            <div className="flex items-center justify-between gap-2">
-              <span className="inline-flex items-center gap-1.5 text-[12px] font-extrabold text-[var(--fg)]">
-                <Box size={14} style={{ color: 'var(--accent-2)' }} />
-                Mô hình 3D (.glb) tùy chỉnh
-              </span>
-              {customModels.length > 0 && (
-                <button
-                  type="button"
-                  disabled={customBusy}
-                  onClick={() => void handleResetAllCustomModels()}
-                  className="text-[10.5px] font-bold text-[var(--expense)] inline-flex items-center gap-1 fg-press"
-                >
-                  <RotateCcw size={11} /> Khôi phục tất cả
-                </button>
-              )}
-            </div>
-            <p className="text-[11px] text-[var(--fg-muted)] leading-relaxed">
-              Nhập tệp <strong>.glb</strong> (Meshy / Tripo3D / Blender, tối đa 25 MB) để mở chế độ xoay <strong>360°</strong> cho bất kỳ cấp độ Lv.1–Lv.8 nào.
-            </p>
-
-            <div className="flex items-center gap-2">
-              <select
-                aria-label="Chọn cấp độ áp dụng mô hình 3D"
-                value={customStageId}
-                onChange={e => setCustomStageId(e.target.value as PetStageId)}
-                className="lg-input text-[12px] flex-1"
-                style={{ height: 38, paddingTop: 0, paddingBottom: 0 }}
-              >
-                {editStages.map(st => (
-                  <option key={st.id} value={st.id}>
-                    Lv.{st.level} · {st.title}{st.hasBuiltInGlb ? ' (có sẵn 360°)' : ''}
-                  </option>
-                ))}
-              </select>
-
-              <input
-                ref={fileInputRef}
-                type="file"
-                accept=".glb,model/gltf-binary"
-                onChange={e => void handleCustomGlbFile(e)}
-                className="hidden"
-              />
-              <button
-                type="button"
-                disabled={customBusy}
-                onClick={() => fileInputRef.current?.click()}
-                className="h-[38px] px-3 rounded-full text-[11.5px] font-extrabold inline-flex items-center gap-1.5 border shrink-0 fg-press"
-                style={{
-                  background: 'var(--accent)',
-                  borderColor: 'var(--accent)',
-                  color: '#fffdf8',
-                }}
-              >
-                <Upload size={13} /> {customBusy ? 'Đang nạp...' : 'Nhập .glb'}
-              </button>
-            </div>
-
-            {customError && (
-              <p className="text-[11px] font-semibold text-[var(--expense)]">{customError}</p>
-            )}
-
-            {customModels.length > 0 && (
-              <div className="space-y-1.5 pt-1 border-t border-[var(--glass-border-outer)]">
-                <p className="text-[10.5px] font-bold text-[var(--fg-muted)]">
-                  Đang dùng tùy chỉnh ({customModels.length}):
-                </p>
-                {customModels.map(item => (
-                  <div
-                    key={item.key}
-                    className="flex items-center justify-between gap-2 text-[11px] bg-[var(--glass-surface)] border border-[var(--glass-border-outer)] rounded-xl px-2.5 py-1.5"
-                  >
-                    <div className="min-w-0">
-                      <p className="font-bold text-[var(--fg)] truncate">
-                        {item.species === 'cloud-dragon' ? 'Bạch Long' : 'Cửu Vĩ'} · {item.stageId.toUpperCase()}
-                      </p>
-                      <p className="text-[10px] text-[var(--fg-muted)] truncate tabular-nums">
-                        {item.fileName} ({formatBytes(item.sizeBytes)})
-                      </p>
-                    </div>
-                    <button
-                      type="button"
-                      disabled={customBusy}
-                      onClick={() => void handleDeleteCustomModel(item.species, item.stageId)}
-                      className="text-[10.5px] font-bold text-[var(--expense)] inline-flex items-center gap-0.5 shrink-0 fg-press"
-                    >
-                      <RotateCcw size={11} /> Gốc
-                    </button>
-                  </div>
-                ))}
-              </div>
-            )}
           </div>
 
           <div className="rounded-2xl p-2.5 bg-[var(--glass-well)] border border-[var(--glass-border-outer)] space-y-1 max-h-40 overflow-y-auto">

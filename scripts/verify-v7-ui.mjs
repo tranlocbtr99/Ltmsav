@@ -276,20 +276,16 @@ try {
   await page.waitForTimeout(250);
   await page.screenshot({ animations: 'disabled', path: 'ui-proof/v7/reports-bloom.png' });
 
-  // 6. Full 16/16 Watertight 360° AI .glb Spirit Pets (TripoSR CPU + verified InstantMesh)
+  // 6. v1.0.0.9 Ultra-HD 160x160 GLSL Articulated 3D Spirit Pets (ZERO 360° / ZERO .glb importer)
   await nav.getByRole('button', { name: /Kế hoạch/ }).click();
   await page.getByRole('group', { name: 'Phân mục kế hoạch' }).getByRole('button', { name: /Hũ \(1\)/ }).click();
   const evoStrip = page.getByRole('group', { name: '8 giai đoạn tiến hóa linh thú' });
   await evoStrip.waitFor();
   assert.equal(await evoStrip.locator('button').count(), 8, 'Expected 8 evolution stage buttons');
 
-  const verify3DCanvas = async (label, settleMs = 3000) => {
+  const verify3DCanvas = async (label, settleMs = 1200) => {
     const canvas = page.locator('.sm-pet-3d-wrap canvas, canvas.sm-pet-3d-canvas').first();
     await canvas.waitFor({ state: 'visible', timeout: 20000 });
-    const loadingEl = page.locator('.sm-pet-3d-wrap').getByText(/Đang tải|Loading/i);
-    if (await loadingEl.count().catch(() => 0)) {
-      await loadingEl.first().waitFor({ state: 'hidden', timeout: 15000 }).catch(() => {});
-    }
     await page.waitForTimeout(settleMs);
     await page.evaluate(() => new Promise(r => requestAnimationFrame(() => requestAnimationFrame(() => r()))));
     const box = await canvas.boundingBox();
@@ -306,45 +302,104 @@ try {
     console.log(`3D canvas verified for ${label}: ${Math.round(box.width)}x${Math.round(box.height)}`);
   };
 
-  // Ensure 360° mode is active (default in v1.0.0.8) and capture 4x4 sheet of all 16 .glb models
+  // Assert ZERO "360°" button on mode toggle (only 3D | 2D)
   const modeGroup = page.getByRole('group', { name: 'Chế độ hiển thị linh thú' });
-  await modeGroup.getByRole('button', { name: '360°' }).waitFor({ state: 'visible', timeout: 5000 });
-  await modeGroup.getByRole('button', { name: '360°' }).click();
+  await modeGroup.getByRole('button', { name: '3D', exact: true }).waitFor({ state: 'visible', timeout: 5000 });
+  assert.equal(await modeGroup.getByRole('button', { name: '360°' }).count(), 0, '360° button must be completely removed in v1.0.0.9');
+  assert.equal(await modeGroup.locator('button').count(), 2, 'Expected strictly 2 mode buttons (3D | 2D)');
+  await modeGroup.getByRole('button', { name: '3D', exact: true }).click();
 
-  const capturePetCrop = async (levelLabel, settleMs = 2600) => {
+  const capturePetCrop = async (levelLabel, settleMs = 1100) => {
     await evoStrip.getByRole('button', { name: new RegExp(`^Lv\\.${levelLabel}\\b|Lv\\.${levelLabel}\\s`) }).first().click();
-    await verify3DCanvas(`glb-lv${levelLabel}`, settleMs);
+    await verify3DCanvas(`glsl-lv${levelLabel}`, settleMs);
     const canvasEl = page.locator('.sm-pet-3d-wrap canvas, canvas.sm-pet-3d-canvas').first();
-    const buf = await canvasEl.screenshot({ animations: 'disabled' });
+    const buf = await canvasEl.screenshot({ animations: 'allow' });
     return `data:image/png;base64,${buf.toString('base64')}`;
   };
 
   const sheetItems = [];
   for (let lv = 1; lv <= 8; lv++) {
-    const dataUrl = await capturePetCrop(lv, lv === 5 ? 3000 : 2200);
+    const dataUrl = await capturePetCrop(lv, lv === 5 ? 1400 : 950);
     sheetItems.push({ label: `fox-lv${lv}`, dataUrl });
   }
-  await page.screenshot({ animations: 'disabled', path: 'ui-proof/v1008_pet-3d-fox-lv8.png' });
+  await page.screenshot({ animations: 'disabled', path: 'ui-proof/v1009_pet-fox-lv8.png' });
   await page.screenshot({ animations: 'disabled', path: 'ui-proof/v7/pet-evo-preview.png' });
 
+  // Cửu Vĩ Lv.5 closeup + multi-frame real-time motion proof (t=0ms vs t=700ms vs post-tap)
   await evoStrip.getByRole('button', { name: /Lv\.5/ }).first().click();
-  await verify3DCanvas('Cửu Vĩ Lv.5 (360° .glb)', 2800);
-  await page.screenshot({ animations: 'disabled', path: 'ui-proof/v1008_pet-3d-fox.png' });
+  await verify3DCanvas('Cửu Vĩ Lv.5 (160x160 GLSL)', 1400);
+  await page.screenshot({ animations: 'disabled', path: 'ui-proof/v1009_pet-fox-closeup.png' });
   await page.screenshot({ animations: 'disabled', path: 'ui-proof/v7/pet-cuuvi-light.png' });
 
-  // Switch to Bạch Long & capture all 8 dragon .glb models (Dark mode)
+  const foxCanvas = page.locator('.sm-pet-3d-wrap canvas, canvas.sm-pet-3d-canvas').first();
+  const f0Buf = await foxCanvas.screenshot({ animations: 'allow' });
+  await page.waitForTimeout(700);
+  await page.evaluate(() => new Promise(r => requestAnimationFrame(() => requestAnimationFrame(() => r()))));
+  const f700Buf = await foxCanvas.screenshot({ animations: 'allow' });
+  const cBox = await foxCanvas.boundingBox();
+  await page.mouse.click(cBox.x + cBox.width / 2, cBox.y + cBox.height / 2);
+  await page.waitForTimeout(200);
+  await page.evaluate(() => new Promise(r => requestAnimationFrame(() => requestAnimationFrame(() => r()))));
+  const fTapBuf = await foxCanvas.screenshot({ animations: 'allow' });
+
+  const motionStats = await page.evaluate(async ([b0, b700, bTap]) => {
+    const loadImg = (b64) => new Promise((res, rej) => {
+      const img = new Image();
+      img.onload = () => res(img);
+      img.onerror = rej;
+      img.src = `data:image/png;base64,${b64}`;
+    });
+    const toData = (img) => {
+      const c = document.createElement('canvas');
+      c.width = img.width;
+      c.height = img.height;
+      const ctx = c.getContext('2d');
+      ctx.drawImage(img, 0, 0);
+      return ctx.getImageData(0, 0, img.width, img.height).data;
+    };
+    const diffPct = (a, b) => {
+      let diff = 0;
+      const total = a.length / 4;
+      for (let i = 0; i < a.length; i += 4) {
+        const dr = Math.abs(a[i] - b[i]);
+        const dg = Math.abs(a[i + 1] - b[i + 1]);
+        const db = Math.abs(a[i + 2] - b[i + 2]);
+        if (dr + dg + db > 12) diff++;
+      }
+      return Number(((diff / total) * 100).toFixed(2));
+    };
+    const [d0, d700, dTap] = await Promise.all([loadImg(b0).then(toData), loadImg(b700).then(toData), loadImg(bTap).then(toData)]);
+    return {
+      t0ToT700Pct: diffPct(d0, d700),
+      t0ToPostTapPct: diffPct(d0, dTap),
+      t700ToPostTapPct: diffPct(d700, dTap),
+    };
+  }, [f0Buf.toString('base64'), f700Buf.toString('base64'), fTapBuf.toString('base64')]);
+  console.log(`MOTION PROOF (Cửu Vĩ Lv.5): ${JSON.stringify(motionStats)}`);
+  assert.ok(motionStats.t0ToT700Pct > 0.5, `Expected >0.5% animated pixels between t=0ms and t=700ms, got ${motionStats.t0ToT700Pct}%`);
+
+  // Open Pet Config Sheet & assert ZERO .glb importer UI
   await page.getByRole('button', { name: 'Cài đặt linh thú' }).click();
+  const configDialog = page.getByRole('dialog');
+  await configDialog.waitFor({ timeout: 5000 });
+  const configText = await configDialog.innerText();
+  assert.ok(!/\.glb|mô hình 3d tùy chỉnh|tải lên file/i.test(configText), `Custom .glb importer UI must be removed in v1.0.0.9! Found text: ${configText.slice(0, 300)}`);
+  assert.equal(await configDialog.locator('input[type="file"]').count(), 0, 'Expected zero file upload inputs (.glb importer) in Pet Settings');
+  console.log('Verified ZERO .glb importer UI inside Pet Settings!');
+
+  // Switch to Bạch Long & capture all 8 dragon GLSL stages (Dark mode)
   await page.getByRole('button', { name: /Bạch Long/ }).click();
   await page.getByRole('button', { name: 'Lưu cài đặt linh thú' }).click();
   await page.waitForTimeout(400);
   await page.evaluate(() => document.documentElement.classList.add('dark'));
   for (let lv = 1; lv <= 8; lv++) {
-    const dataUrl = await capturePetCrop(lv, 2200);
+    const dataUrl = await capturePetCrop(lv, 950);
     sheetItems.push({ label: `dragon-lv${lv}`, dataUrl });
   }
+  await page.screenshot({ animations: 'disabled', path: 'ui-proof/v1009_pet-dragon-lv8.png' });
   await evoStrip.getByRole('button', { name: /Lv\.5/ }).first().click();
-  await verify3DCanvas('Bạch Long Lv.5 (360° .glb Dark)', 2800);
-  await page.screenshot({ animations: 'disabled', path: 'ui-proof/v1008_pet-3d-dragon.png' });
+  await verify3DCanvas('Bạch Long Lv.5 (160x160 GLSL Dark)', 1400);
+  await page.screenshot({ animations: 'disabled', path: 'ui-proof/v1009_pet-dragon-closeup.png' });
   await page.screenshot({ animations: 'disabled', path: 'ui-proof/v7/pet-bachlong-dark.png' });
 
   const sheetB64 = await page.evaluate(async (items) => {
@@ -374,8 +429,8 @@ try {
     return c.toDataURL('image/png').replace(/^data:image\/png;base64,/, '');
   }, sheetItems);
   const { writeFile } = await import('node:fs/promises');
-  await writeFile('ui-proof/v1008_pet-3d-sheet.png', Buffer.from(sheetB64, 'base64'));
-  console.log('4x4 v1.0.0.8 TripoSR GLB contact sheet written to ui-proof/v1008_pet-3d-sheet.png');
+  await writeFile('ui-proof/v1009_pet-sheet.png', Buffer.from(sheetB64, 'base64'));
+  console.log('4x4 v1.0.0.9 ultra-HD GLSL pet sheet written to ui-proof/v1009_pet-sheet.png');
   await page.evaluate(() => document.documentElement.classList.remove('dark'));
   await page.getByRole('button', { name: /\+20k|\+20\.000/i }).first().click();
   await page.waitForTimeout(300);

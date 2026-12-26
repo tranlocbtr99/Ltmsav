@@ -9,11 +9,6 @@ import {
   computePetStatus,
   getPetStagesForSpecies,
 } from '../src/services/petEngine.ts';
-import {
-  GLB_CHUNK_JSON_LE,
-  GLB_MAGIC_UINT32_LE,
-  isValidGlbBytes,
-} from '../src/services/petCustomModelStore.ts';
 import { APP_CHANGELOG } from '../src/data/changelog.ts';
 
 class MemoryStorage {
@@ -47,15 +42,13 @@ test('petEngine scales across all 8 distinct evolution stages for both Cửu Vĩ
     assert.equal(sf.level, c.level);
     assert.equal(sf.stage.title, c.fox);
     assert.equal(sf.stage.imageSrc, `/art/pet/fox-lv${c.level}.jpg`);
-    assert.equal(sf.stage.cutoutSrc, `/art/pet/cutout/fox-lv${c.level}.png`);
-    assert.equal(sf.stage.modelSrc, `/models/pet/fox-lv${c.level}.glb`);
-    assert.equal(sf.stage.hasBuiltInGlb, true);
+    assert.equal(sf.stage.hdSrc, `/art/pet/hd/fox-lv${c.level}.webp`);
+    assert.equal(sf.stage.depthSrc, `/art/pet/depth/fox-lv${c.level}-depth.webp`);
     assert.equal(sd.level, c.level);
     assert.equal(sd.stage.title, c.dragon);
     assert.equal(sd.stage.imageSrc, `/art/pet/dragon-lv${c.level}.jpg`);
-    assert.equal(sd.stage.cutoutSrc, `/art/pet/cutout/dragon-lv${c.level}.png`);
-    assert.equal(sd.stage.modelSrc, `/models/pet/dragon-lv${c.level}.glb`);
-    assert.equal(sd.stage.hasBuiltInGlb, true);
+    assert.equal(sd.stage.hdSrc, `/art/pet/hd/dragon-lv${c.level}.webp`);
+    assert.equal(sd.stage.depthSrc, `/art/pet/depth/dragon-lv${c.level}-depth.webp`);
   }
 });
 
@@ -119,109 +112,41 @@ test('OTA compareSemver handles 4-segment versions and APP_CHANGELOG includes 1.
   assert.ok(APP_CHANGELOG.some(c => c.version === '1.0.0.5'));
 });
 
-test('isValidGlbBytes validates glTF 2.0 binary magic, version, and chunk bounds', () => {
-  // Minimal valid 12-byte header
-  const minValid = new Uint8Array(12);
-  const minView = new DataView(minValid.buffer);
-  minView.setUint32(0, GLB_MAGIC_UINT32_LE, true);
-  minView.setUint32(4, 2, true);
-  minView.setUint32(8, 12, true);
-  assert.equal(isValidGlbBytes(minValid), true);
+function isWebp(buf: Buffer): boolean {
+  return (
+    buf.byteLength >= 12 &&
+    buf.subarray(0, 4).toString('ascii') === 'RIFF' &&
+    buf.subarray(8, 12).toString('ascii') === 'WEBP'
+  );
+}
 
-  // Full header + valid JSON chunk
-  const jsonBytes = new TextEncoder().encode('{}  ');
-  const full = new Uint8Array(20 + jsonBytes.byteLength);
-  const fullView = new DataView(full.buffer);
-  fullView.setUint32(0, GLB_MAGIC_UINT32_LE, true);
-  fullView.setUint32(4, 2, true);
-  fullView.setUint32(8, full.byteLength, true);
-  fullView.setUint32(12, jsonBytes.byteLength, true);
-  fullView.setUint32(16, GLB_CHUNK_JSON_LE, true);
-  full.set(jsonBytes, 20);
-  assert.equal(isValidGlbBytes(full), true);
+function isJpeg(buf: Buffer): boolean {
+  return buf.byteLength >= 4 && buf[0] === 0xff && buf[1] === 0xd8;
+}
 
-  // Reject empty / truncated / wrong magic / wrong version / wrong chunk0 type / oversized chunk0
-  assert.equal(isValidGlbBytes(new Uint8Array(0)), false);
-  assert.equal(isValidGlbBytes(new Uint8Array(8)), false);
-
-  const badMagic = full.slice();
-  new DataView(badMagic.buffer).setUint32(0, 0xdeadbeef, true);
-  assert.equal(isValidGlbBytes(badMagic), false);
-
-  const badVersion = full.slice();
-  new DataView(badVersion.buffer).setUint32(4, 1, true);
-  assert.equal(isValidGlbBytes(badVersion), false);
-
-  const truncated = full.slice();
-  new DataView(truncated.buffer).setUint32(8, full.byteLength + 16, true);
-  assert.equal(isValidGlbBytes(truncated), false);
-
-  const badChunkType = full.slice();
-  new DataView(badChunkType.buffer).setUint32(16, 0x004e4942, true);
-  assert.equal(isValidGlbBytes(badChunkType), false);
-
-  const badChunkLen = full.slice();
-  new DataView(badChunkLen.buffer).setUint32(12, 999, true);
-  assert.equal(isValidGlbBytes(badChunkLen), false);
-});
-
-test('all 16 watertight 360 AI .glb models pass strict glTF 2.0 checks (>= 50 KB each)', () => {
-  const modelDir = path.resolve(process.cwd(), 'public', 'models', 'pet');
-  let totalBytes = 0;
-
+test('all 16 ultra-HD pet WebPs, Depth-Anything-V2 maps, and JPG thumbnails exist with valid headers', () => {
+  const artRoot = path.resolve(process.cwd(), 'public', 'art', 'pet');
   for (const prefix of ['fox', 'dragon']) {
     for (let lv = 1; lv <= 8; lv++) {
-      const name = `${prefix}-lv${lv}.glb`;
-      const filePath = path.join(modelDir, name);
-      assert.ok(fs.existsSync(filePath), `Missing model ${name}`);
-      const buf = fs.readFileSync(filePath);
-      assert.ok(buf.byteLength >= 50_000, `${name} too small: ${buf.byteLength} bytes`);
+      const stage = `${prefix}-lv${lv}`;
+      const hdPath = path.join(artRoot, 'hd', `${stage}.webp`);
+      const depthPath = path.join(artRoot, 'depth', `${stage}-depth.webp`);
+      const thumbPath = path.join(artRoot, `${stage}.jpg`);
 
-      const bytes = new Uint8Array(buf.buffer, buf.byteOffset, buf.byteLength);
-      assert.equal(isValidGlbBytes(bytes), true, `Invalid GLB header in ${name}`);
+      assert.ok(fs.existsSync(hdPath), `Missing HD WebP ${hdPath}`);
+      assert.ok(fs.existsSync(depthPath), `Missing depth WebP ${depthPath}`);
+      assert.ok(fs.existsSync(thumbPath), `Missing thumbnail JPG ${thumbPath}`);
 
-      const dv = new DataView(buf.buffer, buf.byteOffset, buf.byteLength);
-      assert.equal(dv.getUint32(0, true), 0x46546c67);
-      assert.equal(dv.getUint32(4, true), 2);
-      assert.equal(dv.getUint32(8, true), buf.byteLength);
+      const hdBuf = fs.readFileSync(hdPath);
+      const depthBuf = fs.readFileSync(depthPath);
+      const thumbBuf = fs.readFileSync(thumbPath);
 
-      const jsonChunkLen = dv.getUint32(12, true);
-      assert.equal(dv.getUint32(16, true), 0x4e4f534a);
-      assert.equal(jsonChunkLen % 4, 0, 'JSON chunk length must be 4-byte aligned');
-
-      const gltf = JSON.parse(buf.subarray(20, 20 + jsonChunkLen).toString('utf8'));
-      assert.equal(gltf.asset?.version, '2.0');
-      assert.ok((gltf.meshes || []).length > 0, `Missing meshes in ${name}`);
-      assert.ok((gltf.accessors || []).length > 0, `Missing accessors in ${name}`);
-
-      for (const bv of gltf.bufferViews || []) {
-        assert.equal((bv.byteOffset || 0) % 4, 0, `Unaligned bufferView in ${name}`);
-      }
-
-      const binOffset = 20 + jsonChunkLen;
-      const binChunkLen = dv.getUint32(binOffset, true);
-      assert.equal(dv.getUint32(binOffset + 4, true), 0x004e4942);
-      assert.equal(binChunkLen % 4, 0, 'BIN chunk length must be 4-byte aligned');
-      assert.equal(binOffset + 8 + binChunkLen, buf.byteLength);
-
-      totalBytes += buf.byteLength;
-    }
-  }
-  assert.ok(totalBytes >= 1_000_000, 'Verified 16-GLB pack looks unexpectedly tiny');
-});
-
-test('all 16 pet RGBA cutout PNGs exist with valid PNG signature', () => {
-  const cutoutDir = path.resolve(process.cwd(), 'public', 'art', 'pet', 'cutout');
-  const pngSig = [0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a];
-  for (const prefix of ['fox', 'dragon']) {
-    for (let lv = 1; lv <= 8; lv++) {
-      const fp = path.join(cutoutDir, `${prefix}-lv${lv}.png`);
-      assert.ok(fs.existsSync(fp), `Missing cutout PNG ${prefix}-lv${lv}.png`);
-      const buf = fs.readFileSync(fp);
-      assert.ok(buf.byteLength >= 8_000, `Cutout PNG too small: ${prefix}-lv${lv}.png`);
-      for (let i = 0; i < pngSig.length; i++) {
-        assert.equal(buf[i], pngSig[i], `Invalid PNG signature in ${prefix}-lv${lv}.png`);
-      }
+      assert.ok(isWebp(hdBuf), `Invalid WebP header in ${stage}.webp`);
+      assert.ok(hdBuf.byteLength >= 15_000, `HD WebP unexpectedly tiny: ${stage}.webp (${hdBuf.byteLength} B)`);
+      assert.ok(isWebp(depthBuf), `Invalid WebP header in ${stage}-depth.webp`);
+      assert.ok(depthBuf.byteLength >= 2_000, `Depth WebP unexpectedly tiny: ${stage}-depth.webp (${depthBuf.byteLength} B)`);
+      assert.ok(isJpeg(thumbBuf), `Invalid JPEG header in ${stage}.jpg`);
+      assert.ok(thumbBuf.byteLength >= 2_000, `Thumb JPG unexpectedly tiny: ${stage}.jpg (${thumbBuf.byteLength} B)`);
     }
   }
 });

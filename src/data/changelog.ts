@@ -7,6 +7,17 @@ export interface ChangelogEntry {
 
 export const APP_CHANGELOG: ChangelogEntry[] = [
   {
+    version: '1.0.0.9',
+    date: '2026-12-26',
+    title: 'Linh Thú Thủy Mặc Ultra-HD 1024px · Chuyển Động 3D Sống Động (Depth-Anything-V2 & GLSL)',
+    highlights: [
+      'Thay thế toàn bộ 16 linh thú bằng bộ tranh 3D Thủy Mặc Ultra-HD 1024×1024 sắc nét đến từng sợi lông, mắt long lanh, mũi/miệng/ria mép, vảy rồng, móng vuốt và đuôi hoa anh đào (Cửu Vĩ Lv.1→Lv.8 & Bạch Long Lv.1→Lv.8).',
+      'Nâng cấp sân khấu WebGL lên lưới 160×160 (51.200 tam giác) tích hợp bản đồ chiều sâu AI Depth-Anything-V2 & shader GLSL: thở theo nhịp ngực, vẫy đuôi/uốn mình mềm mại, gật đầu tự nhiên, ánh sáng viền ngọc/anh đào, phản xạ lấp lánh từng sợi lông & vảy rồng ở 60fps.',
+      'Thêm hiệu ứng tương tác chạm nhảy/sóng xung kích, cho ăn hút linh khí và lớp hạt linh khí trước/sau tạo chiều sâu không gian.',
+      'Gỡ bỏ hoàn toàn chế độ 360°/.glb độ phân giải thấp và trình nhập .glb để APK nhẹ hơn, tải tức thì và đồng nhất chất lượng hình ảnh.',
+    ],
+  },
+  {
     version: '1.0.0.8',
     date: '2026-12-26',
     title: 'Đầy Đủ 16/16 Linh Thú 3D Khối Kín Xoay 360° (TripoSR AI + InstantMesh)',
