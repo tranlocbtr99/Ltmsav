@@ -255,7 +255,7 @@ export const TransactionsTab: React.FC<TransactionsTabProps> = ({
             </p>
           </div>
           <button
-            onClick={hasActiveFilters ? () => { setSearchTerm(''); setSelectedCategory('all'); setSelectedAccount('all'); setTypeFilter('all'); } : onOpenAdd}
+            onClick={hasActiveFilters ? clearFilters : onOpenAdd}
             aria-label={t('addTransaction')}
             className="inline-flex items-center gap-2 px-5 py-2.5 bg-gradient-to-r from-blue-600 to-indigo-600 hover:from-blue-700 hover:to-indigo-700 text-white text-xs font-bold rounded-2xl transition shadow-lg shadow-blue-500/20 active:scale-95"
           >
