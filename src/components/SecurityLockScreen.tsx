@@ -103,115 +103,145 @@ export const SecurityLockScreen: React.FC<SecurityLockScreenProps> = ({
   }, [enteredPin, correctPin]);
 
   return (
-    <div className="fixed inset-0 z-[80] flex flex-col items-center px-6 pt-safe pb-safe overflow-y-auto bg-gradient-to-b from-slate-950 via-slate-900 to-slate-950 text-white select-none backdrop-blur-xl">
-      <div className="w-full max-w-xs my-auto flex flex-col items-center gap-5 py-6">
-      
-      {/* Top Branding */}
-      <div className="flex flex-col items-center space-y-3">
-        <div className="relative">
-          <img src="/logo.png" alt="LTMsav" className="w-20 h-20 rounded-3xl object-contain shadow-2xl shadow-emerald-950 border border-emerald-500/30" />
-          <div className="absolute -bottom-1 -right-1 p-1.5 rounded-full bg-slate-900 border border-emerald-500/40 text-emerald-400">
-            <Lock className="w-4 h-4" />
+    <div
+      className="fixed inset-0 z-[80] flex flex-col items-center px-6 pt-safe pb-safe overflow-y-auto select-none"
+      style={{ background: 'var(--bg)', color: 'var(--fg)' }}
+    >
+      <div className="sm-paper-grain pointer-events-none" aria-hidden="true" />
+      <div className="sm-moon-wash pointer-events-none" aria-hidden="true" />
+      <div className="relative z-10 w-full max-w-xs my-auto flex flex-col items-center gap-5 py-6">
+        {/* Top Branding */}
+        <div className="flex flex-col items-center space-y-3">
+          <div className="relative p-2.5 rounded-3xl bg-[var(--glass-surface-strong)] border border-[var(--glass-border)] shadow-[var(--glass-shadow-float)]">
+            <img
+              src="/logo.png"
+              alt="LTMsav"
+              className="w-16 h-16 rounded-2xl object-contain"
+            />
+            <span
+              className="sm-seal absolute -bottom-1.5 -right-1.5"
+              aria-hidden="true"
+              title={t('securityTitle')}
+            >
+              <Lock className="w-3 h-3" />
+            </span>
+          </div>
+
+          <div className="text-center">
+            <h1 className="text-2xl font-black tracking-tight text-[var(--fg)] flex items-center justify-center gap-1">
+              <span>LTM</span>
+              <span style={{ color: 'var(--accent)' }}>sav</span>
+            </h1>
+            <p className="text-xs text-[var(--fg-muted)] mt-0.5">{t('designedBy')}</p>
           </div>
         </div>
 
-        <div className="text-center">
-          <h1 className="text-2xl font-black tracking-tight text-white flex items-center justify-center gap-1.5">
-            <span>LTM</span>
-            <span className="text-emerald-400">sav</span>
-          </h1>
-          <p className="text-xs text-slate-400 mt-0.5">{t('designedBy')}</p>
-        </div>
-      </div>
+        <div className="sm-divider max-w-[180px]" aria-hidden="true" />
 
-      {/* Middle: PIN Prompt & Indicators */}
-      <div className="w-full max-w-xs flex flex-col items-center space-y-5">
-        <div className="text-center">
-          <p className="text-sm font-semibold text-slate-200">
-            {t('unlockHint')}
-          </p>
-          {errorMessage ? (
-            <p className="text-xs text-rose-400 mt-1 flex items-center justify-center gap-1 animate-fade-in">
-              <AlertCircle className="w-3.5 h-3.5" />
-              {errorMessage}
+        {/* Middle: PIN Prompt & Indicators */}
+        <div className="w-full max-w-xs flex flex-col items-center space-y-4">
+          <div className="text-center">
+            <p className="text-sm font-semibold text-[var(--fg)]">
+              {t('unlockHint')}
             </p>
-          ) : (
-            <p className="text-[11px] text-slate-500 mt-1">{t('enterPinToUnlock')}</p>
-          )}
-        </div>
+            {errorMessage ? (
+              <p
+                role="alert"
+                className="text-xs mt-1 flex items-center justify-center gap-1 animate-fade-in"
+                style={{ color: 'var(--expense)' }}
+              >
+                <AlertCircle className="w-3.5 h-3.5" />
+                {errorMessage}
+              </p>
+            ) : (
+              <p className="text-[11px] text-[var(--fg-muted)] mt-1">{t('enterPinToUnlock')}</p>
+            )}
+          </div>
 
-        {/* PIN Dots */}
-        <div className={`flex items-center gap-4 py-2 ${isShaking ? 'animate-bounce text-rose-400' : ''}`}>
-          {Array.from({ length: correctPin.length || 4 }).map((_, i) => (
-            <div
-              key={i}
-              className={`w-4 h-4 rounded-full border-2 transition-all duration-200 ${
-                i < enteredPin.length
-                  ? 'bg-emerald-400 border-emerald-400 scale-110 shadow-lg shadow-emerald-500/50'
-                  : 'bg-transparent border-slate-700'
-              }`}
-            />
-          ))}
-        </div>
+          {/* PIN Dots */}
+          <div className={`flex items-center gap-4 py-1.5 ${isShaking ? 'animate-bounce' : ''}`}>
+            {Array.from({ length: correctPin.length || 4 }).map((_, i) => {
+              const filled = i < enteredPin.length;
+              return (
+                <div
+                  key={i}
+                  className="w-3.5 h-3.5 rounded-full border-2 transition-all duration-200"
+                  style={{
+                    background: filled ? 'var(--accent)' : 'var(--glass-well)',
+                    borderColor: filled
+                      ? 'var(--accent)'
+                      : isShaking
+                        ? 'var(--expense)'
+                        : 'var(--glass-border)',
+                    transform: filled ? 'scale(1.16)' : 'scale(1)',
+                  }}
+                />
+              );
+            })}
+          </div>
 
-        {/* Biometrics Action Button */}
-        <button
-          type="button"
-          onClick={triggerBiometricAuth}
-          disabled={isAuthenticating}
-          className="flex items-center gap-2 px-4 py-2 rounded-2xl bg-slate-800/80 hover:bg-slate-700 text-xs font-semibold text-emerald-400 border border-emerald-500/20 shadow-md transition active:scale-95"
-        >
-          <Fingerprint className="w-4 h-4 animate-pulse" />
-          <span>{isAuthenticating ? t('scanningBiometric') : t('unlockWithBiometric')}</span>
-        </button>
-      </div>
-
-      {/* Numerical Keypad */}
-      <div className="w-full max-w-xs pb-4">
-        <div className="grid grid-cols-3 gap-3">
-          {[1, 2, 3, 4, 5, 6, 7, 8, 9].map(num => (
-            <button
-              key={num}
-              type="button"
-              onClick={() => handleKeyPress(num.toString())}
-              className="h-16 rounded-2xl bg-slate-900/90 border border-slate-800/80 hover:bg-slate-800 active:scale-95 text-xl font-bold text-white shadow-sm flex items-center justify-center transition"
-            >
-              {num}
-            </button>
-          ))}
-
-          {/* Biometrics Shortcut Button on Keypad */}
+          {/* Biometrics Action Button */}
           <button
             type="button"
             onClick={triggerBiometricAuth}
-            className="h-16 rounded-2xl bg-slate-900/60 border border-slate-800/80 hover:bg-slate-800 active:scale-95 text-emerald-400 flex flex-col items-center justify-center transition"
-            title={t('scanBiometricTitle')}
+            disabled={isAuthenticating}
+            className="flex items-center gap-2 px-4 py-2 rounded-full bg-[var(--glass-surface-strong)] hover:bg-[var(--glass-fill-pressed)] text-xs font-semibold text-[var(--fg)] border border-[var(--glass-border)] shadow-sm transition active:scale-95"
           >
-            <Fingerprint className="w-6 h-6" />
-            <span className="text-[9px] font-semibold mt-0.5">{t('fingerprint')}</span>
-          </button>
-
-          {/* 0 */}
-          <button
-            type="button"
-            onClick={() => handleKeyPress('0')}
-            className="h-16 rounded-2xl bg-slate-900/90 border border-slate-800/80 hover:bg-slate-800 active:scale-95 text-xl font-bold text-white shadow-sm flex items-center justify-center transition"
-          >
-            0
-          </button>
-
-          {/* Backspace */}
-          <button
-            type="button"
-            onClick={handleDelete}
-            className="h-16 rounded-2xl bg-slate-900/60 border border-slate-800/80 hover:bg-slate-800 active:scale-95 text-slate-400 hover:text-white flex items-center justify-center transition"
-            title={t('backspace')}
-          >
-            <Delete className="w-6 h-6" />
+            <Fingerprint
+              className="w-4 h-4 animate-pulse"
+              style={{ color: 'var(--income)' }}
+            />
+            <span>{isAuthenticating ? t('scanningBiometric') : t('unlockWithBiometric')}</span>
           </button>
         </div>
-      </div>
 
+        {/* Numerical Keypad */}
+        <div className="w-full max-w-xs pb-2">
+          <div className="grid grid-cols-3 gap-3">
+            {[1, 2, 3, 4, 5, 6, 7, 8, 9].map(num => (
+              <button
+                key={num}
+                type="button"
+                onClick={() => handleKeyPress(num.toString())}
+                className="fg-pin-key h-16 rounded-2xl text-xl font-bold flex items-center justify-center"
+              >
+                {num}
+              </button>
+            ))}
+
+            {/* Biometrics Shortcut Button on Keypad */}
+            <button
+              type="button"
+              onClick={triggerBiometricAuth}
+              className="fg-pin-key h-16 rounded-2xl flex flex-col items-center justify-center"
+              style={{ color: 'var(--accent)' }}
+              title={t('scanBiometricTitle')}
+            >
+              <Fingerprint className="w-6 h-6" />
+              <span className="text-[9.5px] font-semibold mt-0.5 text-[var(--fg-muted)]">{t('fingerprint')}</span>
+            </button>
+
+            {/* 0 */}
+            <button
+              type="button"
+              onClick={() => handleKeyPress('0')}
+              className="fg-pin-key h-16 rounded-2xl text-xl font-bold flex items-center justify-center"
+            >
+              0
+            </button>
+
+            {/* Backspace */}
+            <button
+              type="button"
+              onClick={handleDelete}
+              className="fg-pin-key h-16 rounded-2xl flex items-center justify-center"
+              style={{ color: 'var(--fg-muted)' }}
+              title={t('backspace')}
+            >
+              <Delete className="w-6 h-6" />
+            </button>
+          </div>
+        </div>
       </div>
     </div>
   );

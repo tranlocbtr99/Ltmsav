@@ -185,8 +185,9 @@ export const ShareBalanceSection: React.FC<ShareBalanceSectionProps> = ({
           <Share2 size={18} />
         </div>
         <div className="min-w-0 flex-1">
-          <div className="text-[14.5px] font-semibold text-[var(--fg)] truncate">
-            Chia sẻ số dư (Chỉ xem)
+          <div className="text-[14.5px] font-semibold text-[var(--fg)] truncate flex items-center gap-1.5">
+            <span className="sm-seal-dot" style={{ background: token ? 'var(--income)' : 'var(--accent-2)' }} aria-hidden="true" />
+            <span className="truncate">Chia sẻ số dư (Chỉ xem)</span>
           </div>
           <div className="text-[12px] text-[var(--fg-muted)] truncate mt-0.5">
             {token
@@ -231,16 +232,21 @@ export const ShareBalanceSection: React.FC<ShareBalanceSectionProps> = ({
                         onClick={() => toggleAcc(a.id)}
                         className={`text-[11.5px] px-2.5 py-1 rounded-full border transition ${
                           checked
-                            ? 'bg-[var(--accent)] text-white border-transparent'
+                            ? 'border-transparent font-semibold'
                             : 'bg-[var(--glass-well)] text-[var(--fg-muted)] border-[var(--glass-border-outer)]'
                         }`}
+                        style={
+                          checked
+                            ? { background: 'var(--accent)', color: 'var(--accent-fg)' }
+                            : undefined
+                        }
                       >
                         {a.name}
                       </button>
                     );
                   })}
                 </div>
-                <div className="flex items-center justify-between gap-2 text-[12px] text-[var(--fg)] pt-0.5">
+                <div className="flex flex-wrap items-center justify-between gap-2 text-[12px] text-[var(--fg)] pt-0.5">
                   <label className="inline-flex items-center gap-1.5">
                     <input type="checkbox" checked={showTotal} onChange={e => setShowTotal(e.target.checked)} className="accent-[var(--accent)]" />
                     Tổng số dư
